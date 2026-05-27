@@ -43,6 +43,24 @@
     <div id="field"></div>
   </div>
 
+  <!-- View mode toggle: 3D sphere / 2D flat -->
+  <div id="view-toggle" aria-label="Display mode">
+    <button data-view="3d" class="active" aria-label="3D sphere view" title="3D view">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="7" y="7" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+        <rect x="3" y="3" width="10" height="10" rx="1.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+      </svg>
+    </button>
+    <button data-view="2d" aria-label="2D flat view" title="2D view">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="2" y="2" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5"/>
+        <rect x="11" y="2" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5"/>
+        <rect x="2" y="11" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5"/>
+        <rect x="11" y="11" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5"/>
+      </svg>
+    </button>
+  </div>
+
   <!-- Empty / welcome state -->
   <div id="empty-state">
     <div class="empty-inner">

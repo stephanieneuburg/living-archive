@@ -17,6 +17,9 @@ let currentMode = 'COLOR_FLOW';
 let rotY = 0, zoomScale = 1;
 let rotSpeed = 1;           // 0 = stopped, 1 = default, 3 = fast
 let isDragging3D = false, drag3DStartX = 0, drag3DStartRotY = 0;
+let isPanning2D = false, pan2DStartX = 0, pan2DStartY = 0, pan2DOriginX = 0, pan2DOriginY = 0;
+let panX = 0, panY = 0;
+let displayMode = '3d';     // '3d' = sphere view, '2d' = flat scatter view
 
 // Base image area in px² — width and height are derived per-image from aspect ratio
 const BASE_AREA = 14400; // sqrt(14400) = 120px base for a 1:1 image
@@ -33,6 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupInteraction3D();
   setupUpload();
   setupModeButtons();
+  setupViewToggle();
   document.getElementById('insp-close').addEventListener('click', hideInspector);
 
   // Rotation sliders
@@ -55,7 +59,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function applyFieldTransform() {
   document.getElementById('field').style.transform =
-    `rotateY(${rotY}deg) scale(${zoomScale})`;
+    displayMode === '3d'
+      ? `rotateY(${rotY}deg) scale(${zoomScale})`
+      : `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
 }
 
 // ─── 3D INTERACTION: DRAG-TO-ROTATE + SCROLL-TO-ZOOM ─────────────────────────
@@ -65,28 +71,46 @@ function setupInteraction3D() {
 
   cw.addEventListener('mousedown', e => {
     if (e.target.closest('.thumb') || e.target.closest('#inspector')) return;
-    isDragging3D = true;
-    drag3DStartX  = e.clientX;
-    drag3DStartRotY = rotY;
+    if (displayMode === '2d') {
+      isPanning2D = true;
+      pan2DStartX  = e.clientX;
+      pan2DStartY  = e.clientY;
+      pan2DOriginX = panX;
+      pan2DOriginY = panY;
+    } else {
+      isDragging3D = true;
+      drag3DStartX  = e.clientX;
+      drag3DStartRotY = rotY;
+    }
     cw.classList.add('panning');
     e.preventDefault();
   });
 
   window.addEventListener('mousemove', e => {
-    if (!isDragging3D) return;
-    rotY = drag3DStartRotY + (e.clientX - drag3DStartX) * 0.3;
+    if (isPanning2D) {
+      panX = pan2DOriginX + (e.clientX - pan2DStartX);
+      panY = pan2DOriginY + (e.clientY - pan2DStartY);
+    }
+    if (isDragging3D) {
+      rotY = drag3DStartRotY + (e.clientX - drag3DStartX) * 0.3;
+    }
   });
 
   window.addEventListener('mouseup', () => {
-    if (!isDragging3D) return;
-    isDragging3D = false;
-    document.getElementById('canvas-wrap').classList.remove('panning');
+    if (isPanning2D) {
+      isPanning2D = false;
+      document.getElementById('canvas-wrap').classList.remove('panning');
+    }
+    if (isDragging3D) {
+      isDragging3D = false;
+      document.getElementById('canvas-wrap').classList.remove('panning');
+    }
   });
 
   // Scroll to zoom
   cw.addEventListener('wheel', e => {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.08 : 1 / 1.08;
+    const factor = Math.exp(-e.deltaY * 0.0006);
     zoomScale = Math.max(0.25, Math.min(3, zoomScale * factor));
   }, { passive: false });
 }
@@ -98,7 +122,7 @@ function startRotationLoop() {
   function loop(now) {
     const dt = Math.min(now - lastTime, 50); // cap to avoid jump on tab re-focus
     lastTime = now;
-    if (!isDragging3D) rotY += 0.015 * rotSpeed * (dt / 16.667);
+    if (!isDragging3D && displayMode === '3d') rotY += 0.015 * rotSpeed * (dt / 16.667);
     applyFieldTransform();
     requestAnimationFrame(loop);
   }
@@ -286,20 +310,28 @@ function applyLayout(mode, initial) {
   const imgById  = Object.fromEntries(images.map(img => [img.id, img]));
   const thumbs   = Array.from(document.querySelectorAll('.thumb'));
 
-  // Pre-compute 3D sphere positions for every thumbnail
+  // Pre-compute positions for every thumbnail (3D sphere or flat 2D)
   const pos3D = {};
   thumbs.forEach(el => {
     const id  = el.id.replace('thumb-', '');
     const t   = map[id];
     const img = imgById[id];
     if (!t || !img) { pos3D[id] = { tx: 0, ty: 0, tz: 0 }; return; }
-    const sp   = layoutToSphere(t.x, t.y, img);
     const dispH = img.displayW / img.analysis.aspectRatio;
-    pos3D[id] = {
-      tx: sp.x - img.displayW / 2,   // centre the image on its sphere point
-      ty: sp.y - dispH       / 2,
-      tz: sp.z
-    };
+    if (displayMode === '3d') {
+      const sp = layoutToSphere(t.x, t.y, img);
+      pos3D[id] = {
+        tx: sp.x - img.displayW / 2,
+        ty: sp.y - dispH       / 2,
+        tz: sp.z
+      };
+    } else {
+      pos3D[id] = {
+        tx: t.x - FIELD_W / 2 - img.displayW / 2,
+        ty: t.y - FIELD_H / 2 - dispH       / 2,
+        tz: 0
+      };
+    }
   });
 
   if (initial) {
@@ -329,6 +361,23 @@ function applyLayout(mode, initial) {
 }
 
 // ─── MODE BUTTONS ─────────────────────────────────────────────────────────────
+
+// ─── DISPLAY MODE TOGGLE ────────────────────────────────────────────────────
+
+function setDisplayMode(dm) {
+  displayMode = dm;
+  document.querySelectorAll('#view-toggle button').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === dm);
+  });
+  document.getElementById('bottom-controls').style.display = dm === '2d' ? 'none' : '';
+  applyLayout(currentMode, false);
+}
+
+function setupViewToggle() {
+  document.querySelectorAll('#view-toggle button').forEach(btn => {
+    btn.addEventListener('click', () => setDisplayMode(btn.dataset.view));
+  });
+}
 
 function setupModeButtons() {
   document.querySelectorAll('.mode-btn').forEach(btn => {

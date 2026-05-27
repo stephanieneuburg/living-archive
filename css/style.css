@@ -662,3 +662,42 @@ input[type="range"]::-moz-range-thumb {
   border: none;
   border-radius: 0;
 }
+
+/* ─── View Toggle (3D / 2D) ───────────────────────────────────────────────── */
+
+#view-toggle {
+  display: none;
+  position: fixed;
+  left: 20px;
+  top: calc(var(--topbar-h) + 14px);
+  flex-direction: column;
+  gap: 6px;
+  z-index: 210;
+}
+
+#app.has-images #view-toggle { display: flex; }
+
+#view-toggle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: var(--bg);
+  border: 1px solid var(--border-dark);
+  cursor: pointer;
+  color: var(--text-light);
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+#view-toggle button:hover {
+  color: var(--text);
+  border-color: var(--text);
+}
+
+#view-toggle button.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
