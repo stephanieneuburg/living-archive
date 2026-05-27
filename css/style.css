@@ -53,7 +53,10 @@ html, body {
   background: var(--bg);
   border-bottom: 1px solid var(--border);
   z-index: 200;
+  display: none;
 }
+
+#app.has-images #topbar { display: flex; }
 
 #brand {
   font-size: 9.5px;
@@ -137,7 +140,7 @@ html, body {
 
 #canvas-wrap {
   position: absolute;
-  top: var(--topbar-h);
+  top: 0;
   left: 0; right: 0; bottom: 0;
   cursor: grab;
   user-select: none;
@@ -209,7 +212,7 @@ html, body {
 
 #empty-state {
   position: absolute;
-  top: var(--topbar-h);
+  top: 0;
   left: 0; right: 0; bottom: 0;
   display: flex;
   align-items: center;
@@ -224,10 +227,10 @@ html, body {
 }
 
 .empty-title {
-  font-size: 11px;
+  font-size: 28px;
   font-weight: 600;
-  letter-spacing: 0.24em;
-  margin-bottom: 8px;
+  letter-spacing: 0.18em;
+  margin-bottom: 16px;
 }
 
 .empty-subtitle {
@@ -287,7 +290,7 @@ html, body {
 #loading-indicator {
   display: none;
   position: absolute;
-  top: var(--topbar-h);
+  top: 0;
   left: 0; right: 0; bottom: 0;
   align-items: center;
   justify-content: center;
@@ -568,3 +571,6 @@ html, body {
 }
 
 .nearest-thumb:hover { border-color: var(--text); }
+
+#app.has-images #canvas-wrap { top: var(--topbar-h); }
+#app.has-images #loading-indicator { top: var(--topbar-h); }

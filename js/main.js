@@ -194,6 +194,7 @@ async function handleFiles(fileList) {
 
   document.getElementById('loading-indicator').style.display = 'none';
   document.getElementById('image-count').textContent = String(images.length);
+  document.getElementById('app').classList.add('has-images');
 
   // Reset to default mode
   document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
