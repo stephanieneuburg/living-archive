@@ -27,6 +27,11 @@ const BASE_AREA = 14400; // sqrt(14400) = 120px base for a 1:1 image
 // Sphere radius in CSS px — depth comes from perspective, not manual scaling
 const SPHERE_R = 500;
 
+// Per-image animated positions — RAF reads these to drive CSS transforms.
+// 3D mode: {x,y,z} = sphere-space coords (rotated by rotY in renderThumbs).
+// 2D mode: {x2d,y2d} = flat layout coords.
+const posCache = {}; // id → { x, y, z, x2d, y2d, opacity }
+
 // ─── BOOT ─────────────────────────────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -55,13 +60,45 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// ─── FIELD TRANSFORM ─────────────────────────────────────────────────────────
+// ─── RENDER THUMBS ──────────────────────────────────────────────────────────
+// Rotates each image's sphere position by rotY in JS, then sets a pure
+// translate3d — no CSS rotation on any element, so no perspective distortion.
 
-function applyFieldTransform() {
-  document.getElementById('field').style.transform =
-    displayMode === '3d'
-      ? `rotateY(${rotY}deg) scale(${zoomScale})`
-      : `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+function renderThumbs() {
+  const field = document.getElementById('field');
+  if (!images.length) {
+    field.style.transform = displayMode === '2d'
+      ? `translate(${panX}px, ${panY}px) scale(${zoomScale})`
+      : `scale(${zoomScale})`;
+    return;
+  }
+  if (displayMode === '3d') {
+    field.style.transform = `scale(${zoomScale})`;
+    const cosA = Math.cos(rotY * Math.PI / 180);
+    const sinA = Math.sin(rotY * Math.PI / 180);
+    images.forEach(img => {
+      const p  = posCache[img.id];
+      if (!p) return;
+      const el = document.getElementById(`thumb-${img.id}`);
+      if (!el) return;
+      const dispH = img.displayW / img.analysis.aspectRatio;
+      // Y-axis rotation of sphere position → world coords
+      const wx = p.x * cosA + p.z * sinA;
+      const wz = -p.x * sinA + p.z * cosA;
+      el.style.transform = `translate3d(${wx - img.displayW / 2}px, ${p.y - dispH / 2}px, ${wz}px)`;
+      el.style.opacity   = p.opacity;
+    });
+  } else {
+    field.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+    images.forEach(img => {
+      const p  = posCache[img.id];
+      if (!p) return;
+      const el = document.getElementById(`thumb-${img.id}`);
+      if (!el) return;
+      el.style.transform = `translate(${p.x2d}px, ${p.y2d}px)`;
+      el.style.opacity   = p.opacity;
+    });
+  }
 }
 
 // ─── 3D INTERACTION: DRAG-TO-ROTATE + SCROLL-TO-ZOOM ─────────────────────────
@@ -123,7 +160,7 @@ function startRotationLoop() {
     const dt = Math.min(now - lastTime, 50); // cap to avoid jump on tab re-focus
     lastTime = now;
     if (!isDragging3D && displayMode === '3d') rotY += 0.015 * rotSpeed * (dt / 16.667);
-    applyFieldTransform();
+    renderThumbs();
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
@@ -267,6 +304,8 @@ function buildThumbnails() {
   const field = document.getElementById('field');
   // Remove old thumbnails if re-uploading
   field.querySelectorAll('.thumb').forEach(el => el.remove());
+  // Reset position cache so stale entries don't affect new images
+  Object.keys(posCache).forEach(k => delete posCache[k]);
 
   images.forEach(img => {
     // ── Natural proportions — perspective handles depth scaling automatically ──
@@ -305,59 +344,41 @@ function buildThumbnails() {
 // ─── LAYOUT + ANIMATION ───────────────────────────────────────────────────────
 
 function applyLayout(mode, initial) {
-  const targets  = computeLayout(images, mode);
-  const map      = Object.fromEntries(targets.map(t => [t.id, t]));
-  const imgById  = Object.fromEntries(images.map(img => [img.id, img]));
-  const thumbs   = Array.from(document.querySelectorAll('.thumb'));
+  const targets = computeLayout(images, mode);
+  const map     = Object.fromEntries(targets.map(t => [t.id, t]));
 
-  // Pre-compute positions for every thumbnail (3D sphere or flat 2D)
-  const pos3D = {};
-  thumbs.forEach(el => {
-    const id  = el.id.replace('thumb-', '');
-    const t   = map[id];
-    const img = imgById[id];
-    if (!t || !img) { pos3D[id] = { tx: 0, ty: 0, tz: 0 }; return; }
+  // Shuffled stagger order — replicates anime.stagger({ from: 'random' })
+  const order = images.map((_, i) => i).sort(() => Math.random() - 0.5);
+
+  images.forEach((img, i) => {
+    const t = map[img.id];
+    if (!t) return;
     const dispH = img.displayW / img.analysis.aspectRatio;
+
+    // Initialise cache entry at sphere centre on very first load
+    if (!posCache[img.id]) {
+      posCache[img.id] = { x: 0, y: 0, z: 0, x2d: 0, y2d: 0, opacity: 0 };
+    }
+
+    anime.remove(posCache[img.id]); // cancel any in-flight animation
+
+    const delay    = order.indexOf(i) * (initial ? 14 : 5);
+    const duration = initial ? 900 : 820;
+    const easing   = initial ? 'easeOutCubic' : 'easeOutElastic(1, .58)';
+
     if (displayMode === '3d') {
       const sp = layoutToSphere(t.x, t.y, img);
-      pos3D[id] = {
-        tx: sp.x - img.displayW / 2,
-        ty: sp.y - dispH       / 2,
-        tz: sp.z
-      };
+      anime({ targets: posCache[img.id],
+              x: sp.x, y: sp.y, z: sp.z, opacity: 1,
+              duration, delay, easing });
     } else {
-      pos3D[id] = {
-        tx: t.x - FIELD_W / 2 - img.displayW / 2,
-        ty: t.y - FIELD_H / 2 - dispH       / 2,
-        tz: 0
-      };
+      anime({ targets: posCache[img.id],
+              x2d: t.x - FIELD_W / 2 - img.displayW / 2,
+              y2d: t.y - FIELD_H / 2 - dispH / 2,
+              opacity: 1,
+              duration, delay, easing });
     }
   });
-
-  if (initial) {
-    // Burst outward from sphere centre + fade in
-    anime({
-      targets:    thumbs,
-      opacity:    [0, 1],
-      translateX: el => [0, pos3D[el.id.replace('thumb-', '')].tx],
-      translateY: el => [0, pos3D[el.id.replace('thumb-', '')].ty],
-      translateZ: el => [0, pos3D[el.id.replace('thumb-', '')].tz],
-      duration:   900,
-      delay:      anime.stagger(14, { from: 'random' }),
-      easing:     'easeOutCubic'
-    });
-  } else {
-    // Elastic re-layout to new sphere positions
-    anime({
-      targets:    thumbs,
-      translateX: el => pos3D[el.id.replace('thumb-', '')].tx,
-      translateY: el => pos3D[el.id.replace('thumb-', '')].ty,
-      translateZ: el => pos3D[el.id.replace('thumb-', '')].tz,
-      duration:   820,
-      easing:     'easeOutElastic(1, .58)',
-      delay:      anime.stagger(5, { from: 'random' })
-    });
-  }
 }
 
 // ─── MODE BUTTONS ─────────────────────────────────────────────────────────────
