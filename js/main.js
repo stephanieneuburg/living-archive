@@ -15,6 +15,7 @@
 let images      = [];          // [{id, filename, objectURL, naturalWidth, naturalHeight, analysis, z, rotation, displayW}]
 let currentMode = 'COLOR_FLOW';
 let rotY = 0, zoomScale = 1;
+let rotSpeed = 1;           // 0 = stopped, 1 = default, 3 = fast
 let isDragging3D = false, drag3DStartX = 0, drag3DStartRotY = 0;
 
 // Base image area in px² — width and height are derived per-image from aspect ratio
@@ -33,6 +34,14 @@ document.addEventListener('DOMContentLoaded', () => {
   setupUpload();
   setupModeButtons();
   document.getElementById('insp-close').addEventListener('click', hideInspector);
+
+  // Rotation sliders
+  document.getElementById('rot-speed').addEventListener('input', e => {
+    rotSpeed = parseFloat(e.target.value);
+  });
+  document.getElementById('rot-position').addEventListener('input', e => {
+    rotY = parseFloat(e.target.value);
+  });
 
   // Click on empty area → close inspector
   cw.addEventListener('click', e => {
@@ -89,7 +98,7 @@ function startRotationLoop() {
   function loop(now) {
     const dt = Math.min(now - lastTime, 50); // cap to avoid jump on tab re-focus
     lastTime = now;
-    if (!isDragging3D) rotY += 0.015 * (dt / 16.667);
+    if (!isDragging3D) rotY += 0.015 * rotSpeed * (dt / 16.667);
     applyFieldTransform();
     requestAnimationFrame(loop);
   }
