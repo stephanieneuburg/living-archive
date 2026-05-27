@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Living Archive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Roboto+Mono:wght@300;400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Drag-and-drop overlay -->
+  <div id="drop-overlay">
+    <div class="drop-inner">
+      <div class="drop-arrow">↓</div>
+      <div class="drop-text">Drop images or folder</div>
+    </div>
+  </div>
+
+  <!-- Top bar -->
+  <header id="topbar">
+    <div id="brand">LIVING ARCHIVE</div>
+
+    <nav id="mode-nav" aria-label="Sort mode">
+      <button class="mode-btn" data-mode="COLOR_FLOW">Color Flow</button>
+      <button class="mode-btn" data-mode="LIGHT_MAP">Light Map</button>
+      <button class="mode-btn" data-mode="SHAPE_GRID">Shape Grid</button>
+      <button class="mode-btn" data-mode="VISUAL_DENSITY">Visual Density</button>
+      <button class="mode-btn" data-mode="MOOD_CLUSTERS">Mood Clusters</button>
+    </nav>
+
+    <div id="topbar-right">
+      <span id="image-count"></span>
+      <label class="upload-btn" for="folder-input">Upload Folder</label>
+      <input type="file" id="folder-input" webkitdirectory multiple accept="image/*" aria-label="Select image folder">
+    </div>
+  </header>
+
+  <!-- Field canvas -->
+  <div id="canvas-wrap">
+    <div id="field"></div>
+  </div>
+
+  <!-- Empty / welcome state -->
+  <div id="empty-state">
+    <div class="empty-inner">
+      <div class="empty-title">LIVING ARCHIVE</div>
+      <div class="empty-subtitle">A spatial visual discovery tool</div>
+      <div class="empty-prompt">
+        <span>Drop a folder of images anywhere</span>
+        <span class="or">or</span>
+        <label class="upload-btn-large" for="folder-input">Select Folder</label>
+      </div>
+      <div class="empty-modes">
+        <span>Color Flow</span><span class="dot">·</span>
+        <span>Light Map</span><span class="dot">·</span>
+        <span>Shape Grid</span><span class="dot">·</span>
+        <span>Visual Density</span><span class="dot">·</span>
+        <span>Mood Clusters</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading state -->
+  <div id="loading-indicator">
+    <div class="loading-inner">
+      <div class="loading-bar"><div class="loading-fill"></div></div>
+      <div class="loading-text">Analysing images</div>
+    </div>
+  </div>
+
+  <!-- Inspector panel -->
+  <aside id="inspector" class="hidden" aria-label="Image inspector">
+    <div id="insp-header">
+      <span id="insp-title">IMAGE</span>
+      <button id="insp-close" aria-label="Close inspector">×</button>
+    </div>
+
+    <div id="insp-body">
+      <div id="insp-preview-wrap">
+        <img id="insp-preview" src="" alt="">
+      </div>
+
+      <div class="insp-block">
+        <div class="insp-label">File</div>
+        <div id="insp-filename" class="insp-value mono"></div>
+      </div>
+
+      <div class="insp-row">
+        <div class="insp-col">
+          <div class="insp-label">Dimensions</div>
+          <div id="insp-dimensions" class="insp-value mono"></div>
+        </div>
+        <div class="insp-col">
+          <div class="insp-label">Ratio</div>
+          <div id="insp-aspect" class="insp-value mono"></div>
+        </div>
+        <div class="insp-col">
+          <div class="insp-label">Format</div>
+          <div id="insp-orientation" class="insp-value"></div>
+        </div>
+      </div>
+
+      <div class="insp-divider"></div>
+
+      <div class="insp-block">
+        <div class="insp-label">Dominant Color</div>
+        <div id="insp-color-row">
+          <div id="insp-swatch"></div>
+          <div class="insp-color-stats">
+            <div class="stat-pair">
+              <span class="insp-label">Avg Hue</span>
+              <span id="insp-hue" class="insp-value mono"></span>
+            </div>
+            <div class="stat-pair">
+              <span class="insp-label">Temperature</span>
+              <span id="insp-warmcool" class="insp-value"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="insp-row">
+        <div class="insp-col">
+          <div class="insp-label">Saturation</div>
+          <div id="insp-saturation" class="insp-value mono"></div>
+        </div>
+        <div class="insp-col">
+          <div class="insp-label">Brightness</div>
+          <div id="insp-brightness" class="insp-value mono"></div>
+        </div>
+        <div class="insp-col">
+          <div class="insp-label">Density</div>
+          <div id="insp-density" class="insp-value mono"></div>
+        </div>
+      </div>
+
+      <div class="insp-divider"></div>
+
+      <div class="insp-row">
+        <div class="insp-col">
+          <div class="insp-label">Mood</div>
+          <div id="insp-mood" class="insp-value mood-tag"></div>
+        </div>
+        <div class="insp-col wide">
+          <div class="insp-label">Archive Logic</div>
+          <div id="insp-cluster" class="insp-value"></div>
+        </div>
+      </div>
+
+      <div class="insp-block">
+        <div class="insp-label">Reason for Placement</div>
+        <div id="insp-reason" class="insp-value reason-text"></div>
+      </div>
+
+      <div class="insp-divider"></div>
+
+      <div class="insp-block">
+        <div class="insp-label">Nearest Related</div>
+        <div id="insp-nearest"></div>
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<!-- CDN Libraries -->
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/animejs@3/lib/anime.min.js"></script>
+
+<!-- App modules (order matters — no ES modules) -->
+<script src="js/analyzer.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/inspector.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
