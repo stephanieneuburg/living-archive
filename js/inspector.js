@@ -39,6 +39,16 @@ function showInspector(imgData, allImages) {
   const mode = document.querySelector('.mode-btn.active')?.dataset.mode || '';
   document.getElementById('insp-cluster').textContent = clusterDesc(mode, a, wc);
 
+  // ── AI Mood ───────────────────────────────────────────────────────────────
+  const aiMoodBlock = document.getElementById('insp-ai-mood-block');
+  if (a.aiMood) {
+    document.getElementById('insp-ai-phrase').textContent  = a.aiMood.phrase;
+    document.getElementById('insp-ai-cluster').textContent = a.aiMood.cluster || a.aiMood.phrase;
+    aiMoodBlock.classList.remove('hidden');
+  } else {
+    aiMoodBlock.classList.add('hidden');
+  }
+
   // ── Nearest related ───────────────────────────────────────────────────────
   const nearestIds = computeNearest(imgData.id, allImages, 6);
   const container  = document.getElementById('insp-nearest');
@@ -90,7 +100,7 @@ function clusterDesc(mode, a, wc) {
     case 'LIGHT_MAP':      return `${pct(a.brightness)} brightness`;
     case 'SHAPE_GRID':     return `${capitalise(a.orientation)} format`;
     case 'VISUAL_DENSITY': return `${densityWord(a.density)} (${pct(a.density)})`;
-    case 'MOOD_CLUSTERS':  return a.mood.label;
+    case 'MOOD_CLUSTERS':  return a.aiMood?.cluster || a.mood.label;
     default:               return a.mood.label;
   }
 }

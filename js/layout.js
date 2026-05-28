@@ -133,7 +133,7 @@ function visualDensityLayout(images) {
 // D3 force simulation groups images by mood label into organic swarms.
 
 function moodClustersLayout(images) {
-  const moods    = [...new Set(images.map(img => img.analysis.mood.label))];
+  const moods    = [...new Set(images.map(img => img.analysis.aiMood?.cluster || img.analysis.mood.label))];
   const fieldCx  = FIELD_W / 2;
   const fieldCy  = FIELD_H / 2;
   const orbitR   = Math.min(FIELD_W, FIELD_H) * 0.27;
@@ -153,7 +153,7 @@ function moodClustersLayout(images) {
     const c = centers[img.analysis.mood.label];
     return {
       id:   img.id,
-      mood: img.analysis.mood.label,
+      mood: img.analysis.aiMood?.cluster || img.analysis.mood.label,
       x:    c.x + (Math.random() - 0.5) * 100,
       y:    c.y + (Math.random() - 0.5) * 100,
     };

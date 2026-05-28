@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupModeButtons();
   setupViewToggle();
   document.getElementById('insp-close').addEventListener('click', hideInspector);
+  setupApiKeyOverlay();
 
   // Rotation sliders
   document.getElementById('rot-speed').addEventListener('input', e => {
@@ -273,6 +274,12 @@ async function handleFiles(fileList) {
 
   buildThumbnails();
   applyLayout(currentMode, true /* initial */);
+
+  // Kick off LLM mood analysis if a key is already stored
+  const storedKey = getGeminiKey();
+  if (storedKey) {
+    startLLMMoodAnalysis(images, storedKey);
+  }
 }
 
 function loadOneImage(file, index) {
@@ -381,6 +388,75 @@ function applyLayout(mode, initial) {
   });
 }
 
+
+// ─── LLM MOOD ANALYSIS ───────────────────────────────────────────────────────
+
+function startLLMMoodAnalysis(imgs, apiKey) {
+  const moodBtn = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
+  if (moodBtn) moodBtn.classList.add('mood-processing');
+
+  const loadingText = document.querySelector('.loading-text');
+
+  runLLMMoodAnalysis(imgs, apiKey, (done, total) => {
+    if (loadingText) loadingText.textContent = `Reading moods… (${done} / ${total})`;
+  }).then(() => {
+    if (moodBtn) moodBtn.classList.remove('mood-processing');
+    if (currentMode === 'MOOD_CLUSTERS') applyLayout('MOOD_CLUSTERS', false);
+  }).catch(err => {
+    if (moodBtn) moodBtn.classList.remove('mood-processing');
+    console.warn('LLM mood analysis failed:', err);
+  });
+}
+
+// ─── API KEY OVERLAY ──────────────────────────────────────────────────────────
+
+function setupApiKeyOverlay() {
+  const overlay  = document.getElementById('api-key-overlay');
+  const input    = document.getElementById('api-key-input');
+  const confirm  = document.getElementById('api-key-confirm');
+  const cancel   = document.getElementById('api-key-cancel');
+  const clearBtn = document.getElementById('clear-api-key');
+
+  confirm.addEventListener('click', () => {
+    const key = input.value.trim();
+    if (!key) return;
+    setGeminiKey(key);
+    overlay.classList.add('hidden');
+    input.value = '';
+    startLLMMoodAnalysis(images, key);
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    const moodBtn = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
+    if (moodBtn) moodBtn.classList.add('active');
+    currentMode = 'MOOD_CLUSTERS';
+    applyLayout('MOOD_CLUSTERS', false);
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') confirm.click();
+    if (e.key === 'Escape') cancel.click();
+  });
+
+  cancel.addEventListener('click', () => {
+    overlay.classList.add('hidden');
+    input.value = '';
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      clearGeminiKey();
+      clearBtn.title = 'API key cleared';
+      setTimeout(() => { clearBtn.title = 'Clear Gemini API key'; }, 1800);
+    });
+  }
+}
+
+// Called from Mood button click when no key is stored
+function promptForApiKey() {
+  const overlay = document.getElementById('api-key-overlay');
+  overlay.classList.remove('hidden');
+  setTimeout(() => document.getElementById('api-key-input').focus(), 60);
+}
+
 // ─── MODE BUTTONS ─────────────────────────────────────────────────────────────
 
 // ─── DISPLAY MODE TOGGLE ────────────────────────────────────────────────────
@@ -404,6 +480,11 @@ function setupModeButtons() {
   document.querySelectorAll('.mode-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       if (!images.length) return;
+      // Mood button: prompt for API key if not set and analysis hasn't run yet
+      if (btn.dataset.mode === 'MOOD_CLUSTERS' && !getGeminiKey() && !images.some(img => img.analysis.aiMood)) {
+        promptForApiKey();
+        return;
+      }
       document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       currentMode = btn.dataset.mode;

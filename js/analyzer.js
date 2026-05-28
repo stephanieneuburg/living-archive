@@ -129,7 +129,8 @@ function analyzeImage(imgEl) {
     warmScore:    +warmScore.toFixed(3),
     orientation,
     aspectRatio:  +ar.toFixed(2),
-    mood:         getMood(avgBrightness, avgSaturation, density)
+    mood:         getMood(avgBrightness, avgSaturation, density),
+    aiMood:       null
   };
 }
 
@@ -142,7 +143,8 @@ function fallbackAnalysis(imgEl) {
     brightness: 0.5, saturation: 0.08, density: 0.3, warmScore: 0.5,
     orientation: ar < 0.8 ? 'portrait' : ar > 1.25 ? 'landscape' : 'square',
     aspectRatio: +ar.toFixed(2),
-    mood: { label: 'neutral', reason: 'pixel analysis unavailable' }
+    mood: { label: 'neutral', reason: 'pixel analysis unavailable' },
+    aiMood: null
   };
 }
 
