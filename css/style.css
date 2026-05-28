@@ -853,3 +853,19 @@ input[type="range"]::-moz-range-thumb {
   font-size: 13px;
   letter-spacing: 0.02em;
 }
+
+#api-key-clear-stored {
+  margin-right: auto;
+  font-size: 10px;
+  color: var(--text-light);
+  opacity: 0.7;
+  border-color: transparent !important;
+  padding-left: 0;
+}
+
+#api-key-clear-stored:hover {
+  opacity: 1;
+  color: var(--text);
+  border-color: transparent !important;
+  background: transparent !important;
+}

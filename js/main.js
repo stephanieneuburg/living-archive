@@ -411,11 +411,12 @@ function startLLMMoodAnalysis(imgs, apiKey) {
 // ─── API KEY OVERLAY ──────────────────────────────────────────────────────────
 
 function setupApiKeyOverlay() {
-  const overlay  = document.getElementById('api-key-overlay');
-  const input    = document.getElementById('api-key-input');
-  const confirm  = document.getElementById('api-key-confirm');
-  const cancel   = document.getElementById('api-key-cancel');
-  const clearBtn = document.getElementById('clear-api-key');
+  const overlay    = document.getElementById('api-key-overlay');
+  const input      = document.getElementById('api-key-input');
+  const confirm    = document.getElementById('api-key-confirm');
+  const cancel     = document.getElementById('api-key-cancel');
+  const clearBtn   = document.getElementById('clear-api-key');
+  const clearStored = document.getElementById('api-key-clear-stored');
 
   confirm.addEventListener('click', () => {
     const key = input.value.trim();
@@ -441,11 +442,22 @@ function setupApiKeyOverlay() {
     input.value = '';
   });
 
+  if (clearStored) {
+    clearStored.addEventListener('click', () => {
+      clearGeminiKey();
+      input.value = '';
+      input.placeholder = 'Paste your Gemini API key here';
+    });
+  }
+
   if (clearBtn) {
     clearBtn.addEventListener('click', () => {
-      clearGeminiKey();
-      clearBtn.title = 'API key cleared';
-      setTimeout(() => { clearBtn.title = 'Clear Gemini API key'; }, 1800);
+      // Open the key overlay so user can view / update their key
+      const existing = localStorage.getItem('living-archive-gemini-key') || '';
+      const inp = document.getElementById('api-key-input');
+      if (inp) inp.value = existing;
+      document.getElementById('api-key-overlay').classList.remove('hidden');
+      setTimeout(() => { if (inp) inp.focus(); }, 60);
     });
   }
 }
@@ -453,8 +465,10 @@ function setupApiKeyOverlay() {
 // Called from Mood button click when no key is stored
 function promptForApiKey() {
   const overlay = document.getElementById('api-key-overlay');
+  const input   = document.getElementById('api-key-input');
+  if (input) input.value = localStorage.getItem('living-archive-gemini-key') || '';
   overlay.classList.remove('hidden');
-  setTimeout(() => document.getElementById('api-key-input').focus(), 60);
+  setTimeout(() => { if (input) input.focus(); }, 60);
 }
 
 // ─── MODE BUTTONS ─────────────────────────────────────────────────────────────
