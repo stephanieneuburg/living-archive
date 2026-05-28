@@ -43,7 +43,6 @@ document.addEventListener('DOMContentLoaded', () => {
   setupModeButtons();
   setupViewToggle();
   document.getElementById('insp-close').addEventListener('click', hideInspector);
-  setupApiKeyOverlay();
 
   // Rotation sliders
   document.getElementById('rot-speed').addEventListener('input', e => {
@@ -275,11 +274,8 @@ async function handleFiles(fileList) {
   buildThumbnails();
   applyLayout(currentMode, true /* initial */);
 
-  // Kick off LLM mood analysis if a key is already stored
-  const storedKey = getGeminiKey();
-  if (storedKey) {
-    startLLMMoodAnalysis(images, storedKey);
-  }
+  // Kick off local mood analysis immediately — no API key needed
+  startMoodAnalysis(images);
 }
 
 function loadOneImage(file, index) {
@@ -389,24 +385,33 @@ function applyLayout(mode, initial) {
 }
 
 
-// ─── LLM MOOD ANALYSIS ───────────────────────────────────────────────────────
+// ─── MOOD ANALYSIS (ml5.js Darknet) ────────────────────────────────────────────────
 
-function startLLMMoodAnalysis(imgs, apiKey) {
+function startMoodAnalysis(imgs) {
   const moodBtn  = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
   const progress = document.getElementById('ai-progress');
   const progBar  = document.getElementById('ai-progress-bar');
   const progText = document.getElementById('ai-progress-text');
 
+  if (typeof window.runMoodAnalysis !== 'function') {
+    console.warn('[mood] BLIP unavailable — open the project via a local HTTP server, not file://');
+    if (moodBtn) { moodBtn.classList.remove('mood-processing'); moodBtn.classList.add('mood-error'); }
+    if (progress) {
+      progress.classList.remove('hidden');
+      if (progText) progText.textContent = 'Mood AI needs a local server — run: python3 -m http.server 8080';
+      setTimeout(() => progress.classList.add('hidden'), 5000);
+    }
+    return;
+  }
+
   if (moodBtn)  { moodBtn.classList.remove('mood-error'); moodBtn.classList.add('mood-processing'); }
-  if (progText) progText.textContent = 'Connecting to Gemini…';
   if (progBar)  progBar.style.width = '0%';
   if (progress) progress.classList.remove('hidden');
 
-  runLLMMoodAnalysis(
+  runMoodAnalysis(
     imgs,
-    apiKey,
     (done, total) => {
-      if (progText) progText.textContent = `Reading moods… ${done} / ${total}`;
+      if (progText) progText.textContent = `Classifying… ${done} / ${total}`;
       if (progBar)  progBar.style.width  = `${Math.round(done / total * 100)}%`;
     },
     (status) => {
@@ -419,97 +424,8 @@ function startLLMMoodAnalysis(imgs, apiKey) {
   }).catch(err => {
     if (moodBtn)  moodBtn.classList.remove('mood-processing');
     if (progress) progress.classList.add('hidden');
-    if (err.isAuthError) {
-      if (moodBtn) moodBtn.classList.add('mood-error');
-      const inp  = document.getElementById('api-key-input');
-      const desc = document.querySelector('.api-key-desc');
-      if (inp)  inp.value = '';
-      if (desc) desc.textContent = `Key error: ${err.message} — paste a valid Gemini key and try again.`;
-      document.getElementById('api-key-overlay').classList.remove('hidden');
-      setTimeout(() => { if (inp) inp.focus(); }, 60);
-    } else if (err.isNetworkError) {
-      if (moodBtn) moodBtn.classList.add('mood-error');
-      const inp  = document.getElementById('api-key-input');
-      const desc = document.querySelector('.api-key-desc');
-      if (inp)  inp.value = getGeminiKey();
-      if (desc) desc.textContent = `Connection failed: ${err.message}
-
-This usually happens when the file is opened directly (file://). Try running a local server instead:
-  python3 -m http.server 8080
-
-Then open http://localhost:8080 in your browser.`;
-      document.getElementById('api-key-overlay').classList.remove('hidden');
-    } else {
-      console.warn('LLM mood analysis failed:', err);
-    }
+    console.warn('Mood analysis failed:', err);
   });
-}
-
-// ─── API KEY OVERLAY ──────────────────────────────────────────────────────────
-
-function setupApiKeyOverlay() {
-  const overlay    = document.getElementById('api-key-overlay');
-  const input      = document.getElementById('api-key-input');
-  const confirm    = document.getElementById('api-key-confirm');
-  const cancel     = document.getElementById('api-key-cancel');
-  const clearBtn   = document.getElementById('clear-api-key');
-  const clearStored = document.getElementById('api-key-clear-stored');
-
-  confirm.addEventListener('click', () => {
-    const key = input.value.trim();
-    if (!key) return;
-    setGeminiKey(key);
-    overlay.classList.add('hidden');
-    input.value = '';
-    const desc = overlay.querySelector('.api-key-desc');
-    if (desc) desc.textContent = 'A free Google AI key lets the archive read the actual mood of your images — not just pixel values, but what they feel like. Your key is stored locally in the browser and never sent anywhere else.';
-    const moodBtnConfirm = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
-    if (moodBtnConfirm) moodBtnConfirm.classList.remove('mood-error');
-    startLLMMoodAnalysis(images, key);
-    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-    const moodBtn = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
-    if (moodBtn) moodBtn.classList.add('active');
-    currentMode = 'MOOD_CLUSTERS';
-    applyLayout('MOOD_CLUSTERS', false);
-  });
-
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') confirm.click();
-    if (e.key === 'Escape') cancel.click();
-  });
-
-  cancel.addEventListener('click', () => {
-    overlay.classList.add('hidden');
-    input.value = '';
-  });
-
-  if (clearStored) {
-    clearStored.addEventListener('click', () => {
-      clearGeminiKey();
-      input.value = '';
-      input.placeholder = 'Paste your Gemini API key here';
-    });
-  }
-
-  if (clearBtn) {
-    clearBtn.addEventListener('click', () => {
-      // Open the key overlay so user can view / update their key
-      const existing = localStorage.getItem('living-archive-gemini-key') || '';
-      const inp = document.getElementById('api-key-input');
-      if (inp) inp.value = existing;
-      document.getElementById('api-key-overlay').classList.remove('hidden');
-      setTimeout(() => { if (inp) inp.focus(); }, 60);
-    });
-  }
-}
-
-// Called from Mood button click when no key is stored
-function promptForApiKey() {
-  const overlay = document.getElementById('api-key-overlay');
-  const input   = document.getElementById('api-key-input');
-  if (input) input.value = localStorage.getItem('living-archive-gemini-key') || '';
-  overlay.classList.remove('hidden');
-  setTimeout(() => { if (input) input.focus(); }, 60);
 }
 
 // ─── MODE BUTTONS ─────────────────────────────────────────────────────────────
@@ -535,11 +451,6 @@ function setupModeButtons() {
   document.querySelectorAll('.mode-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       if (!images.length) return;
-      // Mood button: prompt for API key if not set and analysis hasn't run yet
-      if (btn.dataset.mode === 'MOOD_CLUSTERS' && !getGeminiKey() && !images.some(img => img.analysis.aiMood)) {
-        promptForApiKey();
-        return;
-      }
       document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       currentMode = btn.dataset.mode;

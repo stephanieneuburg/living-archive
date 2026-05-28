@@ -33,12 +33,6 @@
 
     <div id="topbar-right">
       <span id="image-count"></span>
-      <button id="clear-api-key" title="Gemini API key settings" aria-label="Gemini API key settings">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.4"/>
-          <path d="M4.5 4.5L9.5 9.5M9.5 4.5L4.5 9.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-        </svg>
-      </button>
       <label class="upload-btn" for="folder-input">Upload Folder</label>
       <input type="file" id="folder-input" webkitdirectory multiple accept="image/*" aria-label="Select image folder">
     </div>
@@ -83,21 +77,6 @@
         <span class="or">or</span>
         <label class="upload-btn-large" for="folder-input">Select Folder</label>
       </div>
-    </div>
-  </div>
-
-  <!-- API key overlay -->
-  <div id="api-key-overlay" class="hidden">
-    <div class="api-key-inner">
-      <div class="api-key-title">Gemini API Key</div>
-      <div class="api-key-desc">A free Google AI key lets the archive read the actual mood of your images — not just pixel values, but what they feel like. Your key is stored locally in the browser and never sent anywhere else.</div>
-      <input id="api-key-input" type="password" placeholder="Paste your Gemini API key here" autocomplete="off" spellcheck="false">
-      <div class="api-key-actions">
-        <button id="api-key-clear-stored">Clear saved key</button>
-        <button id="api-key-cancel">Cancel</button>
-        <button id="api-key-confirm" class="primary">Save &amp; Analyse</button>
-      </div>
-      <a class="api-key-hint" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key at aistudio.google.com →</a>
     </div>
   </div>
 
@@ -233,7 +212,7 @@
 <script src="js/analyzer.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/inspector.js"></script>
-<script src="js/llm-moods.js"></script>
+<script type="module" src="js/llm-moods.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

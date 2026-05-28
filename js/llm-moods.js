@@ -1,237 +1,105 @@
 /* ─────────────────────────────────────────────────────────────────────────────
-   llm-moods.js — Gemini 2.0 Flash vision analysis for poetic mood labelling.
-   Exports (global): runLLMMoodAnalysis, getGeminiKey, setGeminiKey, clearGeminiKey
+   llm-moods.js — Transformers.js CLIP zero-shot image classification.
+   Model: Xenova/clip-vit-base-patch32 (public, ~170 MB, cached after first run)
+   Exposes runMoodAnalysis on window.
    ───────────────────────────────────────────────────────────────────────────── */
 
-'use strict';
+import { pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
 
-// ── Paste your Gemini key here to skip the manual-entry overlay entirely ──────
-const DEFAULT_GEMINI_KEY = '';
+// Each entry: a rich description CLIP scores against the image, plus display strings.
+// More candidates per cluster = better signal; CLIP picks the highest-scoring one.
+const MOODS = [
+  { label: 'a serene peaceful landscape with soft light',  cluster: 'Serene',    phrase: 'Serene & peaceful'   },
+  { label: 'calm still water or misty nature scene',       cluster: 'Serene',    phrase: 'Still & misty'       },
+  { label: 'golden hour sunset with warm colours',         cluster: 'Serene',    phrase: 'Golden hour'         },
+  { label: 'wild animals in their natural habitat',        cluster: 'Wild',      phrase: 'Wildlife'            },
+  { label: 'dramatic mountain or forest wilderness',       cluster: 'Wild',      phrase: 'Wilderness'          },
+  { label: 'powerful ocean waves or stormy weather',       cluster: 'Wild',      phrase: 'Raw nature'          },
+  { label: 'joyful people laughing and celebrating',       cluster: 'Joyful',    phrase: 'Celebration'         },
+  { label: 'happy smiling faces in bright daylight',       cluster: 'Joyful',    phrase: 'Happiness'           },
+  { label: 'colorful festive scene full of energy',        cluster: 'Joyful',    phrase: 'Colorful & festive'  },
+  { label: 'close-up portrait of a person or face',        cluster: 'Intimate',  phrase: 'Portrait'            },
+  { label: 'tender family or couple moment',               cluster: 'Intimate',  phrase: 'Tender moment'       },
+  { label: 'solitary person in quiet reflection',          cluster: 'Intimate',  phrase: 'Solitude'            },
+  { label: 'urban city street with buildings and cars',    cluster: 'Urban',     phrase: 'City street'         },
+  { label: 'modern architecture glass and steel',          cluster: 'Urban',     phrase: 'Architecture'        },
+  { label: 'busy market or crowd in urban setting',        cluster: 'Urban',     phrase: 'Urban life'          },
+  { label: 'vintage old objects with worn textures',       cluster: 'Nostalgic', phrase: 'Vintage'             },
+  { label: 'rustic traditional wooden rural setting',      cluster: 'Nostalgic', phrase: 'Rustic'              },
+  { label: 'abandoned decaying historic place',            cluster: 'Nostalgic', phrase: 'Forgotten'           },
+  { label: 'dark moody scene with strong shadows',         cluster: 'Dramatic',  phrase: 'Dark & moody'        },
+  { label: 'intense silhouette with stark contrast',       cluster: 'Dramatic',  phrase: 'High contrast'       },
+  { label: 'stormy sky lightning or dramatic weather',     cluster: 'Dramatic',  phrase: 'Stormy'              },
+  { label: 'children playing games or outdoor sport',      cluster: 'Playful',   phrase: 'Play & sport'        },
+  { label: 'colourful toys flowers or cheerful patterns',  cluster: 'Playful',   phrase: 'Bright & playful'    },
+  { label: 'people dancing or having fun at a party',      cluster: 'Playful',   phrase: 'Fun & dance'         },
+];
 
-const GEMINI_KEY_STORAGE = 'living-archive-gemini-key';
-const GEMINI_ENDPOINT    = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
-const LLM_SAMPLE_RES     = 512;   // max edge for image sent to Gemini
-const FETCH_TIMEOUT_MS   = 20000; // abort fetch if no response in 20 s
+const LABEL_TO_MOOD = Object.fromEntries(MOODS.map(m => [m.label, m]));
+const LABELS = MOODS.map(m => m.label);
 
-// Free tier: 15 requests/minute → one slot every 4.2 s
-const REQUEST_SLOT_MS = 4200;
-let _nextSlotAt = 0;
-let _aborted    = false;
+let _classifier = null;
 
-// ─── KEY HELPERS ──────────────────────────────────────────────────────────────
-
-function getGeminiKey() {
-  return DEFAULT_GEMINI_KEY || localStorage.getItem(GEMINI_KEY_STORAGE) || '';
-}
-
-function setGeminiKey(key) {
-  localStorage.setItem(GEMINI_KEY_STORAGE, key.trim());
-}
-
-function clearGeminiKey() {
-  localStorage.removeItem(GEMINI_KEY_STORAGE);
-}
-
-// ─── RATE-LIMIT SLOT ALLOCATOR ────────────────────────────────────────────────
-
-async function claimSlot() {
-  const now  = Date.now();
-  const slot = Math.max(now, _nextSlotAt);
-  _nextSlotAt = slot + REQUEST_SLOT_MS;
-  if (slot > now) await new Promise(r => setTimeout(r, slot - now));
-}
-
-// ─── IMAGE → BASE64 ───────────────────────────────────────────────────────────
-
-function imageToBase64(imgEl) {
-  const scale = Math.min(1, LLM_SAMPLE_RES / Math.max(imgEl.naturalWidth, imgEl.naturalHeight, 1));
-  const w = Math.max(1, Math.round(imgEl.naturalWidth  * scale));
-  const h = Math.max(1, Math.round(imgEl.naturalHeight * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width  = w;
-  canvas.height = h;
-  canvas.getContext('2d').drawImage(imgEl, 0, 0, w, h);
-  const dataURL = canvas.toDataURL('image/jpeg', 0.82);
-  return { mimeType: 'image/jpeg', data: dataURL.split(',')[1] };
-}
-
-// ─── CONNECTIVITY TEST ────────────────────────────────────────────────────────
-// Sends a lightweight text-only request before the image analysis loop.
-// Returns null on success, or an error object on failure.
-
-async function testConnection(apiKey) {
-  const controller = new AbortController();
-  const tid = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const url = `${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with: ok' }] }] }),
-      signal: controller.signal
-    });
-    clearTimeout(tid);
-    if (res.status === 400 || res.status === 401 || res.status === 403) {
-      const e = await res.json().catch(() => ({}));
-      const err = new Error(e?.error?.message || `HTTP ${res.status}`);
-      err.isAuthError = true;
-      return err;
+async function getClassifier(onStatus) {
+  if (_classifier) return _classifier;
+  _classifier = await pipeline(
+    'zero-shot-image-classification',
+    'Xenova/clip-vit-base-patch32',
+    {
+      progress_callback: (p) => {
+        if (p.status === 'downloading' && onStatus) {
+          const pct = p.progress != null ? ` ${Math.round(p.progress)}%` : '';
+          onStatus(`Downloading CLIP model${pct} — cached after first run`);
+        }
+      }
     }
-    if (!res.ok) return new Error(`HTTP ${res.status}`);
-    return null; // success
-  } catch (e) {
-    clearTimeout(tid);
-    const err = new Error(
-      e.name === 'AbortError'
-        ? 'Request timed out — the server did not respond within 20 s.'
-        : `Network error: ${e.message}`
-    );
-    err.isNetworkError = true;
-    return err;
-  }
+  );
+  return _classifier;
 }
 
-// ─── SINGLE GEMINI CALL ───────────────────────────────────────────────────────
-
-async function callGemini(apiKey, parts) {
-  await claimSlot();
-  if (_aborted) return '';
-
-  const controller = new AbortController();
-  const tid = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
-  let res;
-  try {
-    const url = `${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts }] }),
-      signal: controller.signal
-    });
-    clearTimeout(tid);
-  } catch (e) {
-    clearTimeout(tid);
-    const err = new Error(
-      e.name === 'AbortError'
-        ? 'Request timed out'
-        : `Network error: ${e.message}`
-    );
-    err.isNetworkError = true;
-    console.error('[llm-moods] Network error:', e.message);
-    throw err;
-  }
-
-  if (res.status === 429) {
-    await new Promise(r => setTimeout(r, 4000));
-    return callGemini(apiKey, parts);
-  }
-
-  if (res.status === 400 || res.status === 401 || res.status === 403) {
-    const body = await res.json().catch(() => ({}));
-    const msg  = body?.error?.message || `HTTP ${res.status}`;
-    console.error('[llm-moods] Auth error:', msg);
-    _aborted = true;
-    const err = new Error(msg);
-    err.isAuthError = true;
-    throw err;
-  }
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body?.error?.message || `HTTP ${res.status}`);
-  }
-
-  const json = await res.json();
-  return json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-}
-
-// ─── PHASE 1: PER-IMAGE MOOD PHRASE ──────────────────────────────────────────
-
-async function analyzeOneMood(img, apiKey) {
+async function classifyOne(classifier, img) {
   const imgEl = document.querySelector(`#thumb-${img.id} img`);
   if (!imgEl) return null;
-  const { mimeType, data } = imageToBase64(imgEl);
-  const phrase = await callGemini(apiKey, [
-    { inlineData: { mimeType, data } },
-    { text: 'In 2–3 poetic words, name the emotional atmosphere of this image. Be specific and evocative — not "dark" but "hollow midnight", not "bright" but "linen morning haze". Return only the mood phrase, nothing else.' }
-  ]);
-  if (!phrase) return null;
-  return phrase.replace(/^["']|["']$/g, '').trim() || null;
+  try {
+    const results = await classifier(imgEl.src, LABELS);
+    const top = results[0];
+    console.log(`[clip] ${img.filename}: "${top?.label}" (${top?.score?.toFixed(3)})`);
+    return top || null;
+  } catch (e) {
+    console.error(`[clip] error for ${img.filename}:`, e);
+    return null;
+  }
 }
 
-// ─── PHASE 2: CLUSTER THE PHRASES ────────────────────────────────────────────
-
-async function clusterPhrases(phrases, apiKey) {
-  const unique = [...new Set(phrases)];
-  if (unique.length <= 2) {
-    const map = {};
-    phrases.forEach(p => { map[p] = p; });
-    return map;
-  }
-  const raw = await callGemini(apiKey, [{
-    text: `You are given poetic mood phrases from a photo collection:\n${unique.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n\nGroup them into 4–7 thematic mood clusters. Each cluster should have a short poetic name (2–4 words). Return ONLY valid JSON in this exact shape, no markdown:\n{"clusters":[{"name":"...","phrases":["..."]}]}`
-  }]);
-  const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-  let parsed;
-  try { parsed = JSON.parse(cleaned); }
-  catch (_) {
-    const map = {};
-    phrases.forEach(p => { map[p] = p; });
-    return map;
-  }
-  const map = {};
-  for (const cluster of (parsed.clusters || [])) {
-    for (const phrase of (cluster.phrases || [])) {
-      map[phrase] = cluster.name;
-    }
-  }
-  phrases.forEach(p => { if (!map[p]) map[p] = p; });
-  return map;
-}
-
-// ─── MAIN EXPORT ──────────────────────────────────────────────────────────────
-
-async function runLLMMoodAnalysis(images, apiKey, onProgress, onStatus) {
-  _nextSlotAt = 0;
-  _aborted    = false;
-
-  // Quick connectivity + auth check before queueing 59 images
-  if (onStatus) onStatus('Connecting to Gemini…');
-  const testErr = await testConnection(apiKey);
-  if (testErr) throw testErr;
+async function runMoodAnalysis(images, onProgress, onStatus) {
+  if (onStatus) onStatus('Loading CLIP vision model…');
+  const classifier = await getClassifier(onStatus);
   if (onStatus) onStatus(null);
 
   const total = images.length;
-  let   done  = 0;
-  let   firstNetworkError = null;
+  let done = 0;
 
-  await Promise.all(images.map(async img => {
-    try {
-      const phrase = await analyzeOneMood(img, apiKey);
-      img.analysis.aiMood = phrase ? { phrase, cluster: null } : null;
-    } catch (e) {
-      if (e.isNetworkError && !firstNetworkError) firstNetworkError = e;
-      img.analysis.aiMood = null;
-    }
+  for (const img of images) {
+    const top = await classifyOne(classifier, img);
+    const mood = top ? LABEL_TO_MOOD[top.label] : null;
+    img.analysis.aiMood = mood
+      ? { phrase: mood.phrase, cluster: mood.cluster }
+      : null;
     done++;
     if (onProgress) onProgress(done, total);
-  }));
-
-  if (firstNetworkError) throw firstNetworkError;
-
-  // Phase 2 — cluster
-  const analysed = images.filter(img => img.analysis.aiMood?.phrase);
-  if (!analysed.length) return;
-  const phrases = analysed.map(img => img.analysis.aiMood.phrase);
-  try {
-    const clusterMap = await clusterPhrases(phrases, apiKey);
-    analysed.forEach(img => {
-      img.analysis.aiMood.cluster = clusterMap[img.analysis.aiMood.phrase] || img.analysis.aiMood.phrase;
-    });
-  } catch (_) {
-    analysed.forEach(img => {
-      img.analysis.aiMood.cluster = img.analysis.aiMood.phrase;
-    });
   }
+
+  // Merge singleton clusters into 'Other' so the layout has meaningful groups
+  const counts = {};
+  images.forEach(img => {
+    const c = img.analysis.aiMood?.cluster;
+    if (c) counts[c] = (counts[c] || 0) + 1;
+  });
+  images.forEach(img => {
+    if (img.analysis.aiMood && counts[img.analysis.aiMood.cluster] < 2) {
+      img.analysis.aiMood.cluster = 'Other';
+    }
+  });
 }
+
+window.runMoodAnalysis = runMoodAnalysis;
