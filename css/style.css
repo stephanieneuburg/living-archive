@@ -576,8 +576,13 @@ html, body {
 #app.has-images #canvas-wrap { top: var(--topbar-h); }
 #app.has-images #loading-indicator { top: var(--topbar-h); }
 
-#app.has-images #ai-progress:not(.hidden) ~ #canvas-wrap {
+#app.has-images #ai-progress:not(.hidden) ~ #canvas-wrap,
+#app.has-images #ai-progress:not(.hidden) ~ #inspector {
   top: calc(var(--topbar-h) + var(--ai-progress-h));
+}
+
+#app.has-images #ai-progress:not(.hidden) ~ #view-toggle {
+  top: calc(var(--topbar-h) + var(--ai-progress-h) + 14px);
 }
 
 
