@@ -869,3 +869,64 @@ input[type="range"]::-moz-range-thumb {
   border-color: transparent !important;
   background: transparent !important;
 }
+
+/* ─── AI PROGRESS BAR ────────────────────────────────────────────────────────── */
+
+#ai-progress {
+  position: fixed;
+  top: var(--topbar-h, 48px);
+  left: 0;
+  right: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-light);
+}
+
+#ai-progress.hidden { display: none; }
+
+#ai-progress-track {
+  flex: 1;
+  height: 2px;
+  background: var(--border-dark);
+  position: relative;
+  overflow: hidden;
+}
+
+#ai-progress-bar {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 0%;
+  background: var(--text);
+  transition: width 0.4s ease;
+}
+
+/* ─── MOOD BUTTON ERROR STATE ────────────────────────────────────────────────── */
+
+.mode-btn.mood-error {
+  position: relative;
+}
+
+.mode-btn.mood-error::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #c0392b;
+  opacity: 0.85;
+}
+
+/* network-error state: show the server command as code */
+.api-key-desc {
+  white-space: pre-line;
+}

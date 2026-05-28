@@ -392,19 +392,56 @@ function applyLayout(mode, initial) {
 // ─── LLM MOOD ANALYSIS ───────────────────────────────────────────────────────
 
 function startLLMMoodAnalysis(imgs, apiKey) {
-  const moodBtn = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
-  if (moodBtn) moodBtn.classList.add('mood-processing');
+  const moodBtn  = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
+  const progress = document.getElementById('ai-progress');
+  const progBar  = document.getElementById('ai-progress-bar');
+  const progText = document.getElementById('ai-progress-text');
 
-  const loadingText = document.querySelector('.loading-text');
+  if (moodBtn)  { moodBtn.classList.remove('mood-error'); moodBtn.classList.add('mood-processing'); }
+  if (progText) progText.textContent = 'Connecting to Gemini…';
+  if (progBar)  progBar.style.width = '0%';
+  if (progress) progress.classList.remove('hidden');
 
-  runLLMMoodAnalysis(imgs, apiKey, (done, total) => {
-    if (loadingText) loadingText.textContent = `Reading moods… (${done} / ${total})`;
-  }).then(() => {
-    if (moodBtn) moodBtn.classList.remove('mood-processing');
+  runLLMMoodAnalysis(
+    imgs,
+    apiKey,
+    (done, total) => {
+      if (progText) progText.textContent = `Reading moods… ${done} / ${total}`;
+      if (progBar)  progBar.style.width  = `${Math.round(done / total * 100)}%`;
+    },
+    (status) => {
+      if (progText && status) progText.textContent = status;
+    }
+  ).then(() => {
+    if (moodBtn)  moodBtn.classList.remove('mood-processing');
+    if (progress) progress.classList.add('hidden');
     if (currentMode === 'MOOD_CLUSTERS') applyLayout('MOOD_CLUSTERS', false);
   }).catch(err => {
-    if (moodBtn) moodBtn.classList.remove('mood-processing');
-    console.warn('LLM mood analysis failed:', err);
+    if (moodBtn)  moodBtn.classList.remove('mood-processing');
+    if (progress) progress.classList.add('hidden');
+    if (err.isAuthError) {
+      if (moodBtn) moodBtn.classList.add('mood-error');
+      const inp  = document.getElementById('api-key-input');
+      const desc = document.querySelector('.api-key-desc');
+      if (inp)  inp.value = '';
+      if (desc) desc.textContent = `Key error: ${err.message} — paste a valid Gemini key and try again.`;
+      document.getElementById('api-key-overlay').classList.remove('hidden');
+      setTimeout(() => { if (inp) inp.focus(); }, 60);
+    } else if (err.isNetworkError) {
+      if (moodBtn) moodBtn.classList.add('mood-error');
+      const inp  = document.getElementById('api-key-input');
+      const desc = document.querySelector('.api-key-desc');
+      if (inp)  inp.value = getGeminiKey();
+      if (desc) desc.textContent = `Connection failed: ${err.message}
+
+This usually happens when the file is opened directly (file://). Try running a local server instead:
+  python3 -m http.server 8080
+
+Then open http://localhost:8080 in your browser.`;
+      document.getElementById('api-key-overlay').classList.remove('hidden');
+    } else {
+      console.warn('LLM mood analysis failed:', err);
+    }
   });
 }
 
@@ -424,6 +461,10 @@ function setupApiKeyOverlay() {
     setGeminiKey(key);
     overlay.classList.add('hidden');
     input.value = '';
+    const desc = overlay.querySelector('.api-key-desc');
+    if (desc) desc.textContent = 'A free Google AI key lets the archive read the actual mood of your images — not just pixel values, but what they feel like. Your key is stored locally in the browser and never sent anywhere else.';
+    const moodBtnConfirm = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
+    if (moodBtnConfirm) moodBtnConfirm.classList.remove('mood-error');
     startLLMMoodAnalysis(images, key);
     document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
     const moodBtn = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
