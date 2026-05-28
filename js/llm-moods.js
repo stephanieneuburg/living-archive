@@ -1,30 +1,35 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    llm-moods.js — Transformers.js CLIP zero-shot mood classification.
    Model: Xenova/clip-vit-base-patch32
-   16 short labels (2 per cluster) — concise phrasing works best with CLIP.
    ───────────────────────────────────────────────────────────────────────────── */
 
 import { pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
 
-// Short, concrete descriptions — CLIP was trained on brief natural captions,
-// so concise labels outperform long compound sentences.
 const MOODS = [
-  { label: 'a serene peaceful landscape with soft light',   cluster: 'Serene',    phrase: 'Serene & peaceful'  },
-  { label: 'calm still water or golden sunset',             cluster: 'Serene',    phrase: 'Golden & calm'      },
-  { label: 'wild animals in their natural habitat',         cluster: 'Wild',      phrase: 'Wildlife'           },
-  { label: 'dramatic mountain or forest wilderness',        cluster: 'Wild',      phrase: 'Wilderness'         },
-  { label: 'people laughing and celebrating together',      cluster: 'Joyful',    phrase: 'Celebration'        },
-  { label: 'happy smiling faces in bright sunlight',        cluster: 'Joyful',    phrase: 'Happiness'          },
-  { label: 'close-up portrait of a person or face',         cluster: 'Intimate',  phrase: 'Portrait'           },
-  { label: 'tender family or couple moment',                cluster: 'Intimate',  phrase: 'Tender moment'      },
-  { label: 'city street with buildings and cars',           cluster: 'Urban',     phrase: 'City street'        },
-  { label: 'modern architecture glass and concrete',        cluster: 'Urban',     phrase: 'Architecture'       },
-  { label: 'old vintage objects with worn textures',        cluster: 'Nostalgic', phrase: 'Vintage'            },
-  { label: 'rustic wooden rural abandoned place',           cluster: 'Nostalgic', phrase: 'Rustic & forgotten' },
-  { label: 'dark moody scene with strong shadows',          cluster: 'Dramatic',  phrase: 'Dark & moody'       },
-  { label: 'dramatic silhouette or stormy sky',             cluster: 'Dramatic',  phrase: 'Stormy'             },
-  { label: 'children playing outdoor games or sport',       cluster: 'Playful',   phrase: 'Play & sport'       },
-  { label: 'colorful flowers patterns or festive scene',    cluster: 'Playful',   phrase: 'Colorful & playful' },
+  { label: 'a serene peaceful landscape with soft light',  cluster: 'Serene',    phrase: 'Serene & peaceful'  },
+  { label: 'calm still water or misty nature scene',       cluster: 'Serene',    phrase: 'Still & misty'      },
+  { label: 'golden hour sunset with warm colours',         cluster: 'Serene',    phrase: 'Golden hour'        },
+  { label: 'wild animals in their natural habitat',        cluster: 'Wild',      phrase: 'Wildlife'           },
+  { label: 'dramatic mountain or forest wilderness',       cluster: 'Wild',      phrase: 'Wilderness'         },
+  { label: 'powerful ocean waves or stormy weather',       cluster: 'Wild',      phrase: 'Raw nature'         },
+  { label: 'joyful people laughing and celebrating',       cluster: 'Joyful',    phrase: 'Celebration'        },
+  { label: 'happy smiling faces in bright daylight',       cluster: 'Joyful',    phrase: 'Happiness'          },
+  { label: 'colorful festive scene full of energy',        cluster: 'Joyful',    phrase: 'Colorful & festive' },
+  { label: 'close-up portrait of a person or face',        cluster: 'Intimate',  phrase: 'Portrait'           },
+  { label: 'tender family or couple moment',               cluster: 'Intimate',  phrase: 'Tender moment'      },
+  { label: 'solitary person in quiet reflection',          cluster: 'Intimate',  phrase: 'Solitude'           },
+  { label: 'urban city street with buildings and cars',    cluster: 'Urban',     phrase: 'City street'        },
+  { label: 'modern architecture glass and steel',          cluster: 'Urban',     phrase: 'Architecture'       },
+  { label: 'busy market or crowd in urban setting',        cluster: 'Urban',     phrase: 'Urban life'         },
+  { label: 'vintage old objects with worn textures',       cluster: 'Nostalgic', phrase: 'Vintage'            },
+  { label: 'rustic traditional wooden rural setting',      cluster: 'Nostalgic', phrase: 'Rustic'             },
+  { label: 'abandoned decaying historic place',            cluster: 'Nostalgic', phrase: 'Forgotten'          },
+  { label: 'dark moody scene with strong shadows',         cluster: 'Dramatic',  phrase: 'Dark & moody'       },
+  { label: 'intense silhouette with stark contrast',       cluster: 'Dramatic',  phrase: 'High contrast'      },
+  { label: 'stormy sky lightning or dramatic weather',     cluster: 'Dramatic',  phrase: 'Stormy'             },
+  { label: 'children playing games or outdoor sport',      cluster: 'Playful',   phrase: 'Play & sport'       },
+  { label: 'colourful toys flowers or cheerful patterns',  cluster: 'Playful',   phrase: 'Bright & playful'   },
+  { label: 'people dancing or having fun at a party',      cluster: 'Playful',   phrase: 'Fun & dance'        },
 ];
 
 const LABEL_TO_MOOD = Object.fromEntries(MOODS.map(m => [m.label, m]));

@@ -130,78 +130,75 @@ function visualDensityLayout(images) {
 }
 
 // ─── 5. MOOD CLUSTERS ─────────────────────────────────────────────────────────
-// D3 force simulation groups images by mood label into organic swarms.
+// Each AI mood becomes its own pile, piles arranged in a grid of lanes.
+// Cell size adapts to the actual largest image in the pile so big panoramic
+// images don't end up stacked on top of each other.
+
+const MOOD_ORDER = [
+  'Serene', 'Intimate', 'Nostalgic', 'Joyful',
+  'Playful', 'Urban', 'Wild', 'Dramatic', 'Other'
+];
 
 function moodClustersLayout(images) {
-  const moods    = [...new Set(images.map(img => img.analysis.aiMood?.cluster || img.analysis.mood.label))];
-  const fieldCx  = FIELD_W / 2;
-  const fieldCy  = FIELD_H / 2;
-  const orbitR   = Math.min(FIELD_W, FIELD_H) * 0.27;
-
-  // Place cluster attractors in a circle
-  const centers = {};
-  moods.forEach((mood, i) => {
-    const angle = (i / moods.length) * 2 * Math.PI - Math.PI / 2;
-    centers[mood] = {
-      x: fieldCx + Math.cos(angle) * orbitR,
-      y: fieldCy + Math.sin(angle) * orbitR
-    };
+  // Group by AI cluster, fall back to rule-based mood, then 'Other'
+  const groups = {};
+  images.forEach(img => {
+    const key = img.analysis.aiMood?.cluster || img.analysis.mood?.label || 'Other';
+    (groups[key] = groups[key] || []).push(img);
   });
 
-  // Seed each node near its cluster centre with a small random offset
-  const nodes = images.map(img => {
-    const c = centers[img.analysis.mood.label];
-    return {
-      id:   img.id,
-      mood: img.analysis.aiMood?.cluster || img.analysis.mood.label,
-      x:    c.x + (Math.random() - 0.5) * 100,
-      y:    c.y + (Math.random() - 0.5) * 100,
-    };
+  const present = Object.keys(groups);
+  const ordered = [
+    ...MOOD_ORDER.filter(m => present.includes(m)),
+    ...present.filter(m => !MOOD_ORDER.includes(m))
+  ];
+  if (!ordered.length) return [];
+
+  // Sort each pile by hue so it reads as a small colour-flow inside the pile
+  ordered.forEach(m => groups[m].sort((a, b) => a.analysis.avgHue - b.analysis.avgHue));
+
+  // Pile grid: at most 3 piles per row, generous spacing
+  const n = ordered.length;
+  const cols = Math.min(3, Math.ceil(Math.sqrt(n)));
+  const rows = Math.ceil(n / cols);
+
+  const marginX = 180;
+  const marginY = 200;
+  const laneW = (FIELD_W - marginX * 2) / cols;
+  const laneH = (FIELD_H - marginY * 2) / rows;
+
+  const result = [];
+  ordered.forEach((mood, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const cx = marginX + laneW * (col + 0.5);
+    const cy = marginY + laneH * (row + 0.5);
+    // Reserve a small top strip inside the lane for a label/visual breath
+    result.push(...arrangePile(groups[mood], cx, cy + 30, laneW * 0.82, laneH * 0.72));
   });
+  return result;
+}
 
-  // Run force simulation synchronously (no rendering)
-  const sim = d3.forceSimulation(nodes)
-    .force('cluster',  makeClusterForce(centers, 0.22))
-    .force('collide',  d3.forceCollide(THUMB_BOX / 2 + 8))
-    .force('boundary', makeBoundaryForce(80, 80, FIELD_W - 80, FIELD_H - 80))
-    .stop();
+// Pile arrangement that sizes each cell from the largest image actually present,
+// so wide panoramic thumbnails don't overlap each other.
+function arrangePile(group, cx, cy, availW, availH) {
+  const maxW = Math.max(...group.map(img => img.displayW || THUMB_BOX));
+  const maxH = Math.max(...group.map(img => (img.displayW || THUMB_BOX) / (img.analysis.aspectRatio || 1)));
+  const gap  = 22;
+  const cellW = Math.max(THUMB_BOX, maxW) + gap;
+  const cellH = Math.max(THUMB_BOX, maxH) + gap;
 
-  for (let tick = 0; tick < 320; tick++) sim.tick();
+  const maxCols = Math.max(1, Math.floor(availW / cellW));
+  const cols = Math.max(1, Math.min(maxCols, Math.ceil(Math.sqrt(group.length))));
+  const rows = Math.ceil(group.length / cols);
+  const totalW = cols * cellW - gap;
+  const totalH = rows * cellH - gap;
+  const startX = cx - totalW / 2;
+  const startY = cy - totalH / 2;
 
-  return nodes.map(n => ({
-    id: n.id,
-    x:  clampX(n.x - THUMB_BOX / 2),
-    y:  clampY(n.y - THUMB_BOX / 2)
+  return group.map((img, i) => ({
+    id: img.id,
+    x: clampX(startX + (i % cols) * cellW),
+    y: clampY(startY + Math.floor(i / cols) * cellH)
   }));
-}
-
-// Custom force: attracts each node toward its cluster centre
-function makeClusterForce(centers, strength) {
-  let nodes;
-  function force(alpha) {
-    for (const n of nodes) {
-      const c = centers[n.mood];
-      if (!c) continue;
-      n.vx += (c.x - n.x) * strength * alpha;
-      n.vy += (c.y - n.y) * strength * alpha;
-    }
-  }
-  force.initialize = ns => { nodes = ns; };
-  return force;
-}
-
-// Custom force: soft walls keep nodes within the field boundary
-function makeBoundaryForce(x0, y0, x1, y1, s) {
-  s = s || 0.1;
-  let nodes;
-  function force() {
-    for (const n of nodes) {
-      if (n.x < x0) n.vx += (x0 - n.x) * s;
-      if (n.x > x1) n.vx += (x1 - n.x) * s;
-      if (n.y < y0) n.vy += (y0 - n.y) * s;
-      if (n.y > y1) n.vy += (y1 - n.y) * s;
-    }
-  }
-  force.initialize = ns => { nodes = ns; };
-  return force;
 }
