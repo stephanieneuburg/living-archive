@@ -14,6 +14,7 @@
   --border:       #dddcd7;
   --border-dark:  #c8c6c0;
   --topbar-h:     46px;
+  --ai-progress-h: 28px;
   --panel-w:      310px;
   --thumb:        110px;
   --font:         'Inter', system-ui, -apple-system, sans-serif;
@@ -574,6 +575,10 @@ html, body {
 
 #app.has-images #canvas-wrap { top: var(--topbar-h); }
 #app.has-images #loading-indicator { top: var(--topbar-h); }
+
+#app.has-images #ai-progress:not(.hidden) ~ #canvas-wrap {
+  top: calc(var(--topbar-h) + var(--ai-progress-h));
+}
 
 
 /* ─── BOTTOM CONTROLS ────────────────────────────────────────────────────── */

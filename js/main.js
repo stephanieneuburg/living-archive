@@ -58,6 +58,9 @@ document.addEventListener('DOMContentLoaded', () => {
       hideInspector();
     }
   });
+
+  // Pre-load CLIP model in the background so it's ready when images arrive
+  if (typeof window.preloadMoodModel === 'function') window.preloadMoodModel();
 });
 
 // ─── RENDER THUMBS ──────────────────────────────────────────────────────────
