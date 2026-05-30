@@ -6,15 +6,17 @@ Archive arranges a whole folder of images into an interactive **atlas**: swarms,
 clusters, and gradients that surface the relationships *between* images so you can
 browse, compare, and notice patterns.
 
-Drop a folder of images — or paste a Pinterest board link — and the tool analyses
-every image in the browser, then lays them out spatially according to the sort mode
-you pick. Switching modes triggers a "POP" animation — all thumbnails re-formate
-smoothly into the new arrangement.
+Drop a folder of images — or paste a Pinterest board / Are.na channel link — and the
+tool analyses every image in the browser, then lays them out spatially according to
+the sort mode you pick. Switching modes triggers a "POP" animation — all thumbnails
+re-formate smoothly into the new arrangement.
 
 ## Features
 
 - **Drag-and-drop / folder upload** — local images are analysed entirely client-side; nothing is uploaded to a server.
-- **Pinterest board import** — paste a public board URL and its pins flow into the same pipeline. A tiny local Node server (`server.js`) fetches the board and proxies the images (the browser can't do this cross-origin).
+- **Pinterest board import** — paste a public board URL and its pins flow into the same pipeline (via the board's RSS feed, so only the board's own pins, ~25 most recent).
+- **Are.na channel import** — paste a public channel URL and its image blocks flow in via Are.na's public API (paginated, up to 200 images). One link field auto-detects which source you pasted.
+  - A tiny local Node server (`server.js`) fetches the board/channel list and proxies the images, since the browser can't do either cross-origin.
 - **Five sort modes:**
   - **Color** — warm hues (left) → cool hues (right), with organic vertical scatter.
   - **Light** — dark (top-left) → bright (bottom-right) diagonal.
@@ -51,13 +53,16 @@ npm start            # runs `node server.js`, serving on http://localhost:8080
 Then open the printed URL in a modern browser (Chrome/Edge recommended for WebGPU
 acceleration). Set `PORT` to change the port (e.g. `PORT=3000 npm start`).
 
-### Pinterest import
+### Pinterest / Are.na import
 
-Paste a public board URL (e.g. `pinterest.com/user/board`) into the field on the
-welcome screen or the top bar and press **Load**. The server scrapes the board's pin
-images and proxies them with CORS headers so they can be pixel-analysed like local
-files. Board scraping is best-effort — private/empty boards or Pinterest markup
-changes will surface an inline error.
+Paste a public **Pinterest board** (`pinterest.com/user/board`) or **Are.na channel**
+(`are.na/user/channel`) URL into the field on the welcome screen or the top bar and
+press **Load** — the source is auto-detected from the link. The server fetches the
+list of images and proxies them with CORS headers so they can be pixel-analysed like
+local files. Private/empty/unreachable sources surface an inline error.
+
+- **Pinterest** uses the board's RSS feed → only the board's own pins (no ads or "more ideas"), but capped at ~25 most-recent pins (RSS has no pagination).
+- **Are.na** uses the public JSON API → the channel's own blocks only, paginated up to 200 images.
 
 ## Project structure
 
@@ -73,8 +78,9 @@ living archive/
     ├── layout.js     # Five layout engines → {id, x, y} field coordinates
     ├── inspector.js  # Slide-in inspector panel rendering
     ├── pinterest.js  # Client helper: fetch a board's image URLs from the server
+    ├── arena.js      # Client helper: fetch an Are.na channel's image blocks from the server
     ├── llm-moods.js  # CLIP zero-shot mood classification (ES module)
-    └── main.js       # Entry point: upload, Pinterest import, rendering, pan/zoom/rotate, mode switching
+    └── main.js       # Entry point: upload, Pinterest/Are.na import, rendering, pan/zoom/rotate, mode switching
 ```
 
 See [AGENTS.md](AGENTS.md) for a deeper architecture reference aimed at contributors
@@ -84,5 +90,5 @@ and AI coding agents.
 
 - Image analysis runs in the browser; no persistence between sessions.
 - Mood clustering needs an HTTP origin and downloads the CLIP model on first run.
-- Pinterest import depends on best-effort board scraping and is capped at ~100 pins per board.
+- Pinterest import is capped at ~25 pins (RSS feed limit); Are.na import is capped at 200 images per channel.
 - Designed for editorial-scale collections, not tens of thousands of images.

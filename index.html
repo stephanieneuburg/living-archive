@@ -33,9 +33,9 @@
 
     <div id="topbar-right">
       <span id="image-count"></span>
-      <div class="pinterest-row pinterest-row-top">
-        <input type="text" class="pinterest-input" placeholder="Pinterest board URL" aria-label="Pinterest board URL">
-        <button class="pinterest-load upload-btn" type="button">Load</button>
+      <div class="source-row source-row-top">
+        <input type="text" class="source-input" placeholder="Pinterest / Are.na link" aria-label="Pinterest board or Are.na channel link">
+        <button class="source-load upload-btn" type="button">Load</button>
       </div>
       <label class="upload-btn" for="folder-input">Upload Folder</label>
       <input type="file" id="folder-input" webkitdirectory multiple accept="image/*" aria-label="Select image folder">
@@ -81,13 +81,13 @@
         <span class="or">or</span>
         <label class="upload-btn-large" for="folder-input">Select Folder</label>
       </div>
-      <div class="empty-pinterest">
-        <span class="or">or paste a Pinterest board link</span>
-        <div class="pinterest-row pinterest-row-empty">
-          <input type="text" class="pinterest-input" placeholder="pinterest.com/user/board" aria-label="Pinterest board URL">
-          <button class="pinterest-load upload-btn-large" type="button">Load</button>
+      <div class="empty-sources">
+        <span class="or">or paste a Pinterest board or Are.na channel link</span>
+        <div class="source-row source-row-empty">
+          <input type="text" class="source-input" placeholder="pinterest.com/user/board  ·  are.na/user/channel" aria-label="Pinterest board or Are.na channel link">
+          <button class="source-load upload-btn-large" type="button">Load</button>
         </div>
-        <div class="pinterest-error" role="alert"></div>
+        <div class="source-error" role="alert"></div>
       </div>
     </div>
   </div>
@@ -225,6 +225,7 @@
 <script src="js/layout.js"></script>
 <script src="js/inspector.js"></script>
 <script src="js/pinterest.js"></script>
+<script src="js/arena.js"></script>
 <script type="module" src="js/llm-moods.js"></script>
 <script src="js/main.js"></script>
 </body>

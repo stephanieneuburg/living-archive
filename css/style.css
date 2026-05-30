@@ -941,15 +941,15 @@ input[type="range"]::-moz-range-thumb {
   white-space: pre-line;
 }
 
-/* ─── PINTEREST INPUT ────────────────────────────────────────────────────────── */
+/* ─── SOURCE LINK INPUT (Pinterest / Are.na) ─────────────────────────────────── */
 
-.pinterest-row {
+.source-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.pinterest-input {
+.source-input {
   font-family: var(--font);
   font-size: 11px;
   color: var(--text);
@@ -960,42 +960,42 @@ input[type="range"]::-moz-range-thumb {
   transition: border-color 0.12s;
 }
 
-.pinterest-input::placeholder { color: var(--text-light); }
-.pinterest-input:focus { border-color: var(--text); }
+.source-input::placeholder { color: var(--text-light); }
+.source-input:focus { border-color: var(--text); }
 
 /* Empty-state variant: stacked, roomier */
-.empty-pinterest {
+.empty-sources {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
 }
 
-.empty-pinterest .or {
+.empty-sources .or {
   font-size: 11px;
   color: var(--text-light);
   font-style: italic;
 }
 
-.pinterest-row-empty .pinterest-input {
-  width: 260px;
+.source-row-empty .source-input {
+  width: 320px;
   text-align: center;
   letter-spacing: 0.02em;
 }
 
 /* Top-bar variant: compact */
-.pinterest-row-top .pinterest-input {
-  width: 150px;
+.source-row-top .source-input {
+  width: 160px;
   font-size: 10px;
   padding: 5px 9px;
 }
 
-.pinterest-error {
+.source-error {
   display: none;
   font-size: 10.5px;
   color: #c0392b;
   letter-spacing: 0.02em;
-  max-width: 300px;
+  max-width: 320px;
   text-align: center;
   line-height: 1.5;
 }

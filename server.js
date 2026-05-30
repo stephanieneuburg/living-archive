@@ -20,7 +20,17 @@ const path = require('path');
 
 const PORT = process.env.PORT || 8080;
 const ROOT = __dirname;
-const MAX_IMAGES = 100; // cap so analysis + layout stay smooth
+const MAX_IMAGES = 100;  // Pinterest cap so analysis + layout stay smooth
+const ARENA_MAX  = 200;  // Are.na channels can be huge — cap collected images
+
+// Hosts the /api/img proxy is allowed to fetch (never a general open proxy).
+// images.are.na is Are.na's resizer (most blocks); the cloudfront host is its
+// underlying image storage, used by the few blocks without a resized variant.
+const PROXY_HOSTS = new Set([
+  'i.pinimg.com',
+  'images.are.na',
+  'd2w9rnfcy7mm78.cloudfront.net',
+]);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -138,6 +148,59 @@ async function handlePinterest(req, res, query) {
   return sendJson(res, 200, { images });
 }
 
+// ─── /api/arena ─────────────────────────────────────────────────────────────────
+// Are.na has a clean public JSON API (no auth/bot-blocking for public channels), so
+// we page through the channel's contents and collect image blocks. Returns
+// { images: [{ url, title }, …] } — title is used as the thumbnail label.
+
+// Accept a full are.na URL (are.na/user/channel-slug) or a bare slug.
+function arenaSlug(input) {
+  const v = input.trim().replace(/\/+$/, '');
+  if (/are\.na/i.test(v)) {
+    const segs = v.split('?')[0].split('/').filter(Boolean);
+    return segs[segs.length - 1] || '';
+  }
+  return v;
+}
+
+async function handleArena(req, res, query) {
+  const channel = query.get('channel');
+  if (!channel) return sendJson(res, 400, { error: 'Missing ?channel= parameter' });
+  const slug = arenaSlug(channel);
+  if (!slug) return sendJson(res, 400, { error: 'Could not read an Are.na channel from that URL' });
+
+  const per = 100;
+  const images = [];
+  let page = 1;
+  try {
+    while (images.length < ARENA_MAX) {
+      const api = `https://api.are.na/v2/channels/${encodeURIComponent(slug)}/contents?per=${per}&page=${page}`;
+      const resp = await fetch(api, { headers: { 'User-Agent': 'living-archive', 'Accept': 'application/json' } });
+      if (resp.status === 404) return sendJson(res, 404, { error: 'Are.na channel not found — is it public?' });
+      if (!resp.ok)            return sendJson(res, 502, { error: `Are.na returned ${resp.status}` });
+
+      const json = await resp.json();
+      const contents = Array.isArray(json.contents) ? json.contents : [];
+      if (!contents.length) break;
+
+      for (const b of contents) {
+        const img = b && b.image;
+        const url = img && (img.display || img.large || img.original || {}).url;
+        if (!url) continue;                 // skip non-image blocks (text, links, …)
+        images.push({ url, title: b.title || b.generated_title || img.filename || '' });
+        if (images.length >= ARENA_MAX) break;
+      }
+      if (contents.length < per) break;     // last page (contents endpoint has no total_pages)
+      page++;
+    }
+  } catch (e) {
+    return sendJson(res, 502, { error: 'Could not reach Are.na: ' + e.message });
+  }
+
+  if (!images.length) return sendJson(res, 404, { error: 'That channel has no images.' });
+  return sendJson(res, 200, { images });
+}
+
 // ─── /api/img (CORS image proxy) ────────────────────────────────────────────
 
 async function handleImageProxy(req, res, query) {
@@ -150,9 +213,9 @@ async function handleImageProxy(req, res, query) {
   } catch {
     return sendJson(res, 400, { error: 'Invalid image URL' });
   }
-  // Not an open proxy — only Pinterest's image CDN is allowed.
-  if (imgUrl.hostname !== 'i.pinimg.com') {
-    return sendJson(res, 403, { error: 'Only i.pinimg.com images may be proxied' });
+  // Not an open proxy — only the known image CDNs are allowed.
+  if (!PROXY_HOSTS.has(imgUrl.hostname)) {
+    return sendJson(res, 403, { error: 'Only i.pinimg.com and images.are.na images may be proxied' });
   }
 
   try {
@@ -198,6 +261,7 @@ const server = http.createServer((req, res) => {
   const { pathname, searchParams } = url;
 
   if (pathname === '/api/pinterest') return void handlePinterest(req, res, searchParams);
+  if (pathname === '/api/arena')     return void handleArena(req, res, searchParams);
   if (pathname === '/api/img')       return void handleImageProxy(req, res, searchParams);
   return serveStatic(req, res, pathname);
 });

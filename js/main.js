@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
   startRotationLoop();
   setupInteraction3D();
   setupUpload();
-  setupPinterestInput();
+  setupSourceInputs();
   setupModeButtons();
   setupViewToggle();
   document.getElementById('insp-close').addEventListener('click', hideInspector);
@@ -217,13 +217,14 @@ function setupUpload() {
   });
 }
 
-// Wire every Pinterest input/button pair (empty-state + top bar) to the loader.
-function setupPinterestInput() {
-  document.querySelectorAll('.pinterest-row').forEach(row => {
-    const input  = row.querySelector('.pinterest-input');
-    const button = row.querySelector('.pinterest-load');
+// Wire every link input/button pair (empty-state + top bar). One field accepts
+// either a Pinterest board or an Are.na channel URL; the source is auto-detected.
+function setupSourceInputs() {
+  document.querySelectorAll('.source-row').forEach(row => {
+    const input  = row.querySelector('.source-input');
+    const button = row.querySelector('.source-load');
     if (!input || !button) return;
-    const go = () => handlePinterestBoard(input.value);
+    const go = () => handleSourceLink(input.value);
     button.addEventListener('click', go);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   });
@@ -330,10 +331,11 @@ function loadOneImage(file, index) {
   });
 }
 
-// ─── PINTEREST BOARD LOADING ──────────────────────────────────────────────────
+// ─── REMOTE SOURCES (PINTEREST / ARE.NA) ──────────────────────────────────────
 
-// Load a remote pin through the CORS proxy so the analysis canvas stays untainted.
-function loadOneImageFromURL(url, index) {
+// Load a remote image through the CORS proxy so the analysis canvas stays untainted.
+// `title` (optional) becomes the filename/label; otherwise we derive it from the URL.
+function loadOneImageFromURL(url, index, title) {
   return new Promise(resolve => {
     const proxied = '/api/img?url=' + encodeURIComponent(url);
     const img = new Image();
@@ -341,7 +343,7 @@ function loadOneImageFromURL(url, index) {
     img.onload = () => {
       resolve({
         id:           String(index),
-        filename:     url.split('/').pop().split('?')[0] || `pin-${index}`,
+        filename:     title || url.split('/').pop().split('?')[0] || `image-${index}`,
         objectURL:    proxied,            // proxied URL is CORS-safe for preview + CLIP
         naturalWidth: img.naturalWidth,
         naturalHeight:img.naturalHeight,
@@ -355,36 +357,65 @@ function loadOneImageFromURL(url, index) {
   });
 }
 
+// Dispatch a pasted link to the right source by host.
+function handleSourceLink(value) {
+  const v = (value || '').trim();
+  if (!v) return;
+  if (/are\.na/i.test(v))             return handleArenaChannel(v);
+  if (/pinterest\.|pin\.it/i.test(v)) return handlePinterestBoard(v);
+  hideSourceError();
+  showSourceError('Paste a Pinterest board or Are.na channel link.');
+}
+
 // Fetch a Pinterest board → load each pin through the proxy → run the pipeline.
 async function handlePinterestBoard(boardUrl) {
-  const url = (boardUrl || '').trim();
-  if (!url) return;
-  hidePinterestError();
-  showLoading('Fetching Pinterest board…');
+  await ingestRemote({
+    label:  'Pinterest board',
+    tag:    'pinterest',
+    fetch:  () => fetchPinterestBoard(boardUrl),
+    toItem: (u) => ({ url: u }),          // Pinterest returns plain URL strings
+  });
+}
+
+// Fetch an Are.na channel → load each image block through the proxy → run the pipeline.
+async function handleArenaChannel(channelUrl) {
+  await ingestRemote({
+    label:  'Are.na channel',
+    tag:    'arena',
+    fetch:  () => fetchArenaChannel(channelUrl),
+    toItem: (it) => it,                   // Are.na returns { url, title } objects
+  });
+}
+
+// Shared remote-source flow: fetch list → proxy-load images → finishIngest, with
+// progress + inline errors. `toItem` normalises each entry to { url, title? }.
+async function ingestRemote({ label, tag, fetch, toItem }) {
+  hideSourceError();
+  showLoading(`Fetching ${label}…`);
   try {
-    const urls = await fetchPinterestBoard(url);
-    if (!urls.length) throw new Error('No images found on that board.');
-    showLoading(`Loading ${urls.length} images…`);
-    const loaded = await Promise.all(urls.map((u, i) => loadOneImageFromURL(u, i)));
+    const list = (await fetch()).map(toItem).filter(it => it && it.url);
+    if (!list.length) throw new Error(`No images found in that ${label}.`);
+    showLoading(`Loading ${list.length} images…`);
+    const loaded = await Promise.all(list.map((it, i) => loadOneImageFromURL(it.url, i, it.title)));
     const ok = loaded.filter(Boolean);
-    if (!ok.length) throw new Error('Could not load any images from that board.');
+    if (!ok.length) throw new Error(`Could not load any images from that ${label}.`);
     finishIngest(ok);
   } catch (err) {
     document.getElementById('loading-indicator').style.display = 'none';
     if (!images.length) document.getElementById('empty-state').style.display = 'flex';
-    showPinterestError(err.message || 'Could not load that board.');
-    console.warn('[pinterest]', err);
+    showSourceError(err.message || `Could not load that ${label}.`);
+    console.warn(`[${tag}]`, err);
   }
 }
 
-function showPinterestError(msg) {
-  document.querySelectorAll('.pinterest-error').forEach(el => {
+function showSourceError(msg) {
+  document.querySelectorAll('.source-error').forEach(el => {
     el.textContent  = msg;
     el.style.display = 'block';
   });
 }
-function hidePinterestError() {
-  document.querySelectorAll('.pinterest-error').forEach(el => { el.style.display = 'none'; });
+function hideSourceError() {
+  document.querySelectorAll('.source-error').forEach(el => { el.style.display = 'none'; });
 }
 
 // ─── THUMBNAIL DOM ────────────────────────────────────────────────────────────
