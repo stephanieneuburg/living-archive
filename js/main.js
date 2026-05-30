@@ -217,8 +217,8 @@ function setupUpload() {
   });
 }
 
-// Wire every link input/button pair (empty-state + top bar). One field accepts
-// either a Pinterest board or an Are.na channel URL; the source is auto-detected.
+// Wire every link input/button pair (empty-state + top bar). The field accepts
+// an Are.na channel URL.
 function setupSourceInputs() {
   document.querySelectorAll('.source-row').forEach(row => {
     const input  = row.querySelector('.source-input');
@@ -279,7 +279,7 @@ async function handleFiles(fileList) {
   finishIngest(loaded);
 }
 
-// Shared post-load pipeline for both folder uploads and Pinterest boards.
+// Shared post-load pipeline for both folder uploads and Are.na channels.
 function finishIngest(loaded) {
   images = loaded.filter(Boolean);
 
@@ -331,20 +331,20 @@ function loadOneImage(file, index) {
   });
 }
 
-// ─── REMOTE SOURCES (PINTEREST / ARE.NA) ──────────────────────────────────────
+// ─── REMOTE SOURCES (ARE.NA) ───────────────────────────────────────────────────
 
-// Load a remote image through the CORS proxy so the analysis canvas stays untainted.
+// Load a remote image directly. images.are.na sends `Access-Control-Allow-Origin: *`,
+// so crossOrigin="anonymous" keeps the analysis canvas untainted with no proxy.
 // `title` (optional) becomes the filename/label; otherwise we derive it from the URL.
 function loadOneImageFromURL(url, index, title) {
   return new Promise(resolve => {
-    const proxied = '/api/img?url=' + encodeURIComponent(url);
     const img = new Image();
     img.crossOrigin = 'anonymous';        // must be set before src for a clean canvas
     img.onload = () => {
       resolve({
         id:           String(index),
         filename:     title || url.split('/').pop().split('?')[0] || `image-${index}`,
-        objectURL:    proxied,            // proxied URL is CORS-safe for preview + CLIP
+        objectURL:    url,                // CORS-clean direct URL for preview + CLIP
         naturalWidth: img.naturalWidth,
         naturalHeight:img.naturalHeight,
         analysis:     analyzeImage(img),
@@ -353,31 +353,20 @@ function loadOneImageFromURL(url, index, title) {
       });
     };
     img.onerror = () => resolve(null);
-    img.src = proxied;
+    img.src = url;
   });
 }
 
-// Dispatch a pasted link to the right source by host.
+// Dispatch a pasted link. Only Are.na is supported.
 function handleSourceLink(value) {
   const v = (value || '').trim();
   if (!v) return;
-  if (/are\.na/i.test(v))             return handleArenaChannel(v);
-  if (/pinterest\.|pin\.it/i.test(v)) return handlePinterestBoard(v);
+  if (/are\.na/i.test(v)) return handleArenaChannel(v);
   hideSourceError();
-  showSourceError('Paste a Pinterest board or Are.na channel link.');
+  showSourceError('Paste an Are.na channel link.');
 }
 
-// Fetch a Pinterest board → load each pin through the proxy → run the pipeline.
-async function handlePinterestBoard(boardUrl) {
-  await ingestRemote({
-    label:  'Pinterest board',
-    tag:    'pinterest',
-    fetch:  () => fetchPinterestBoard(boardUrl),
-    toItem: (u) => ({ url: u }),          // Pinterest returns plain URL strings
-  });
-}
-
-// Fetch an Are.na channel → load each image block through the proxy → run the pipeline.
+// Fetch an Are.na channel → load each image block → run the pipeline.
 async function handleArenaChannel(channelUrl) {
   await ingestRemote({
     label:  'Are.na channel',

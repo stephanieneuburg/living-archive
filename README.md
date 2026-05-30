@@ -1,94 +1,81 @@
 # Living Archive
 
-An experimental, spatial visual-discovery interface for image collections. Not a
-standard gallery — instead of opening one file at a time in a folder tree, Living
-Archive arranges a whole folder of images into an interactive **atlas**: swarms,
-clusters, and gradients that surface the relationships *between* images so you can
-browse, compare, and notice patterns.
+A spatial visual discovery tool. Drop in a folder of images (or import an Are.na
+channel) and they arrange themselves on an interactive 3-D sphere — sortable by
+colour, light, format, density, and AI-detected mood.
 
-Drop a folder of images — or paste a Pinterest board / Are.na channel link — and the
-tool analyses every image in the browser, then lays them out spatially according to
-the sort mode you pick. Switching modes triggers a "POP" animation — all thumbnails
-re-formate smoothly into the new arrangement.
+![status](https://img.shields.io/badge/status-prototype-blue)
+
+Drop a folder of images — or paste an Are.na channel link — and the tool analyses
+every picture in your browser, then arranges them on a rotatable 3-D sphere you can
+sort five different ways.
 
 ## Features
 
-- **Drag-and-drop / folder upload** — local images are analysed entirely client-side; nothing is uploaded to a server.
-- **Pinterest board import** — paste a public board URL and its pins flow into the same pipeline (via the board's RSS feed, so only the board's own pins, ~25 most recent).
-- **Are.na channel import** — paste a public channel URL and its image blocks flow in via Are.na's public API (paginated, up to 200 images). One link field auto-detects which source you pasted.
-  - A tiny local Node server (`server.js`) fetches the board/channel list and proxies the images, since the browser can't do either cross-origin.
-- **Five sort modes:**
-  - **Color** — warm hues (left) → cool hues (right), with organic vertical scatter.
-  - **Light** — dark (top-left) → bright (bottom-right) diagonal.
-  - **Format** — three lanes by orientation: portrait / square / landscape.
-  - **Density** — sparse (left) → busy (right), based on luminance variance.
-  - **Mood** — AI-driven clusters (Serene, Wild, Joyful, Intimate, Urban, Nostalgic, Dramatic, Playful) using CLIP zero-shot classification.
-- **3D / 2D views** — a rotating sphere ("globe") view or a flat scatter view, toggled top-left.
-- **Inspector panel** — click any image for filename, dimensions, aspect ratio, dominant color, average hue, warm/cool temperature, saturation, brightness, density, mood label, placement reason, and nearest-related images.
-- **Pan / zoom / rotate** — drag to rotate (3D) or pan (2D), scroll to zoom, plus rotation position/speed sliders.
+- **Local-first analysis** — every image is analysed in the browser canvas; nothing is uploaded.
+- **Are.na channel import** — paste a channel URL to pull in its image blocks (up to 200), entirely front-end.
+- **Five sort modes** — Color, Light, Format, Density, and Mood.
+- **AI mood clustering** — a CLIP model (Xenova/clip-vit-base-patch32) runs locally via Transformers.js to tag each image with a mood, then groups them.
+- **3-D sphere + 2-D grid** — toggle between an orbiting sphere and a flat scatter layout.
+- **Inspector** — click any image for dimensions, dominant colour, saturation/brightness, mood, and nearest visual neighbours.
 
-## Tech stack
-
-Client-side vanilla JavaScript (no build step, no bundler, no ES module graph for
-app code), HTML, and CSS, plus a small **zero-dependency Node server** (`server.js`)
-that serves the files and handles Pinterest's cross-origin work. External browser
-libraries are loaded from CDN:
-
-- [D3](https://d3js.org/) — utility helpers
-- [anime.js](https://animejs.com/) — the "POP" layout transitions
-- [Transformers.js](https://github.com/huggingface/transformers.js) — in-browser CLIP model (`Xenova/clip-vit-base-patch32`) for mood classification, running on WebGPU when available and falling back to WASM/CPU.
-
-The CLIP model downloads once on first use and is cached by the browser thereafter.
-
-## Running locally
-
-Requires **Node 18+** (the server uses the global `fetch`). The server is
-zero-dependency, so no `npm install` is needed. The app must be served over HTTP —
-opening `index.html` via `file://` disables mood clustering and Pinterest import.
+## Quick start
 
 ```bash
-npm start            # runs `node server.js`, serving on http://localhost:8080
+npm start      # → http://localhost:8080
 ```
 
-Then open the printed URL in a modern browser (Chrome/Edge recommended for WebGPU
-acceleration). Set `PORT` to change the port (e.g. `PORT=3000 npm start`).
+No build step, no dependencies. `npm start` runs a small zero-dependency Node
+static server (`server.js`).
 
-### Pinterest / Are.na import
+> **Why a server?** Only to serve the files over `http://`. The mood model
+> (`js/llm-moods.js`) is an ES module that won't load from `file://`. Are.na's API
+> and images both send open CORS headers, so the import itself is pure front-end —
+> any static host (GitHub Pages, Netlify, `npx serve`) works just as well.
 
-Paste a public **Pinterest board** (`pinterest.com/user/board`) or **Are.na channel**
-(`are.na/user/channel`) URL into the field on the welcome screen or the top bar and
-press **Load** — the source is auto-detected from the link. The server fetches the
-list of images and proxies them with CORS headers so they can be pixel-analysed like
-local files. Private/empty/unreachable sources surface an inline error.
+## How it works
 
-- **Pinterest** uses the board's RSS feed → only the board's own pins (no ads or "more ideas"), but capped at ~25 most-recent pins (RSS has no pagination).
-- **Are.na** uses the public JSON API → the channel's own blocks only, paginated up to 200 images.
+1. **Ingest** — images come from a folder upload, a drag-and-drop, or an Are.na channel.
+2. **Analyse** — each image is drawn to an offscreen canvas; `analyzer.js` extracts colour, brightness, saturation, and density.
+3. **Layout** — `layout.js` maps each image's traits to a position for the active sort mode.
+4. **Render** — `main.js` projects the 2-D layout onto a 3-D sphere and animates transitions with `anime.js`.
+5. **Mood** — `llm-moods.js` lazy-loads a CLIP model and tags each image; mood clusters become a sort mode.
+
+## Are.na import
+
+Paste a public **Are.na channel** (`are.na/user/channel`, or just the slug). The
+browser fetches the channel's contents directly from `api.are.na/v2`, paging through
+image blocks (capped at 200). Images load with `crossOrigin="anonymous"` straight
+from `images.are.na`, which keeps the analysis canvas untainted — no proxy needed.
+
+## Notes
+
+- First mood analysis downloads the CLIP model (~50 MB) and caches it; later runs are fast. Works best in Chrome/Edge (WebGPU); falls back to CPU.
+- Opening `index.html` via `file://` disables mood clustering (the ES-module model needs `http://`). Are.na import works either way, but serve over `http://` for the full experience.
 
 ## Project structure
 
 ```
-living archive/
-├── server.js         # Zero-dependency Node server: static files + Pinterest endpoints
-├── index.html        # Markup, CDN script tags, app shell
-├── package.json      # `npm start` → node server.js  (Node 18+)
+living-archive/
+├── index.html        # Markup + module/script load order
+├── server.js         # Zero-dependency Node static file server
 ├── css/
-│   └── style.css     # All styling (editorial minimal theme, CSS variables)
+│   └── style.css     # All styles (dark, editorial, monospace accents)
 └── js/
-    ├── analyzer.js   # Per-image pixel analysis: color, hue, brightness, density, rule-based mood
-    ├── layout.js     # Five layout engines → {id, x, y} field coordinates
-    ├── inspector.js  # Slide-in inspector panel rendering
-    ├── pinterest.js  # Client helper: fetch a board's image URLs from the server
-    ├── arena.js      # Client helper: fetch an Are.na channel's image blocks from the server
-    ├── llm-moods.js  # CLIP zero-shot mood classification (ES module)
-    └── main.js       # Entry point: upload, Pinterest/Are.na import, rendering, pan/zoom/rotate, mode switching
+    ├── analyzer.js   # Canvas pixel analysis → colour, brightness, saturation, density
+    ├── layout.js     # Positioning math for each sort mode
+    ├── inspector.js  # Side-panel detail view + nearest-neighbour search
+    ├── arena.js      # Front-end fetch of an Are.na channel's image blocks (api.are.na)
+    ├── llm-moods.js  # CLIP mood classification (Transformers.js, WebGPU/CPU)
+    └── main.js       # Entry point: upload, Are.na import, rendering, pan/zoom/rotate, mode switching
 ```
 
-See [AGENTS.md](AGENTS.md) for a deeper architecture reference aimed at contributors
-and AI coding agents.
+## Tech
 
-## Limitations
+- Vanilla JS (no framework, no build), ES-module CLIP via Transformers.js
+- D3 (color/scale helpers) + anime.js (transitions), both via CDN
+- Zero-dependency Node static server
 
-- Image analysis runs in the browser; no persistence between sessions.
-- Mood clustering needs an HTTP origin and downloads the CLIP model on first run.
-- Pinterest import is capped at ~25 pins (RSS feed limit); Are.na import is capped at 200 images per channel.
-- Designed for editorial-scale collections, not tens of thousands of images.
+## License
+
+Prototype / educational use.
