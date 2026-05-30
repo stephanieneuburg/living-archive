@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const cw = document.getElementById('canvas-wrap');
 
   startRotationLoop();
-  setupInteraction3D();
+  setupInteraction();
   setupUpload();
   setupModeButtons();
   setupViewToggle();
@@ -104,54 +104,111 @@ function renderThumbs() {
   }
 }
 
-// ─── 3D INTERACTION: DRAG-TO-ROTATE + SCROLL-TO-ZOOM ─────────────────────────
+// ─── INTERACTION: DRAG-TO-ROTATE/PAN + ZOOM (mouse, touch, pinch) ─────────────
+// Unified via Pointer Events so mouse, pen and touch share one code path.
+//   1 pointer  → rotate (3D) / pan (2D)
+//   2 pointers → pinch-zoom (+ two-finger pan in 2D via midpoint)
+//   wheel      → zoom (desktop / trackpad)
 
-function setupInteraction3D() {
+function setupInteraction() {
   const cw = document.getElementById('canvas-wrap');
 
-  cw.addEventListener('mousedown', e => {
-    if (e.target.closest('.thumb') || e.target.closest('#inspector')) return;
+  // Live pointer positions, keyed by pointerId. size === 2 means pinch.
+  const pointers = new Map();
+  let pinchStartDist = 0, pinchStartZoom = 1;
+  let pinchMidStartX = 0, pinchMidStartY = 0, pinchPanOriginX = 0, pinchPanOriginY = 0;
+
+  const ZOOM_MIN = 0.25, ZOOM_MAX = 3;
+  const clampZoom = z => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+
+  const twoPointers = () => [...pointers.values()];
+  const pinchDist = () => {
+    const [a, b] = twoPointers();
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const pinchMid = () => {
+    const [a, b] = twoPointers();
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+
+  function beginDrag(x, y) {
     if (displayMode === '2d') {
-      isPanning2D = true;
-      pan2DStartX  = e.clientX;
-      pan2DStartY  = e.clientY;
-      pan2DOriginX = panX;
-      pan2DOriginY = panY;
+      isPanning2D  = true;
+      pan2DStartX  = x;     pan2DStartY  = y;
+      pan2DOriginX = panX;  pan2DOriginY = panY;
     } else {
-      isDragging3D = true;
-      drag3DStartX  = e.clientX;
+      isDragging3D    = true;
+      drag3DStartX    = x;
       drag3DStartRotY = rotY;
     }
+  }
+
+  function beginPinch() {
+    isPanning2D = false;          // suspend single-pointer drag during pinch
+    isDragging3D = false;
+    pinchStartDist  = pinchDist();
+    pinchStartZoom  = zoomScale;
+    const m = pinchMid();
+    pinchMidStartX  = m.x;  pinchMidStartY = m.y;
+    pinchPanOriginX = panX; pinchPanOriginY = panY;
+  }
+
+  cw.addEventListener('pointerdown', e => {
+    if (e.target.closest('.thumb') || e.target.closest('#inspector')) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1)      beginDrag(e.clientX, e.clientY);
+    else if (pointers.size === 2) beginPinch();
     cw.classList.add('panning');
     e.preventDefault();
   });
 
-  window.addEventListener('mousemove', e => {
+  window.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size >= 2) {
+      // Pinch-zoom relative to the gesture's starting spread
+      if (pinchStartDist > 0) {
+        zoomScale = clampZoom(pinchStartZoom * (pinchDist() / pinchStartDist));
+      }
+      // Two-finger pan in 2D follows the midpoint
+      if (displayMode === '2d') {
+        const m = pinchMid();
+        panX = pinchPanOriginX + (m.x - pinchMidStartX);
+        panY = pinchPanOriginY + (m.y - pinchMidStartY);
+      }
+      return;
+    }
+
     if (isPanning2D) {
       panX = pan2DOriginX + (e.clientX - pan2DStartX);
       panY = pan2DOriginY + (e.clientY - pan2DStartY);
-    }
-    if (isDragging3D) {
+    } else if (isDragging3D) {
       rotY = drag3DStartRotY + (e.clientX - drag3DStartX) * 0.3;
     }
   });
 
-  window.addEventListener('mouseup', () => {
-    if (isPanning2D) {
+  function releasePointer(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size === 1) {
+      // Dropped from pinch to single pointer — resume drag from the one that remains
+      const [p] = twoPointers();
+      beginDrag(p.x, p.y);
+    } else if (pointers.size === 0) {
       isPanning2D = false;
-      document.getElementById('canvas-wrap').classList.remove('panning');
-    }
-    if (isDragging3D) {
       isDragging3D = false;
-      document.getElementById('canvas-wrap').classList.remove('panning');
+      cw.classList.remove('panning');
     }
-  });
+  }
+  window.addEventListener('pointerup', releasePointer);
+  window.addEventListener('pointercancel', releasePointer);
 
-  // Scroll to zoom
+  // Scroll / trackpad to zoom (desktop)
   cw.addEventListener('wheel', e => {
     e.preventDefault();
     const factor = Math.exp(-e.deltaY * 0.0006);
-    zoomScale = Math.max(0.25, Math.min(3, zoomScale * factor));
+    zoomScale = clampZoom(zoomScale * factor);
   }, { passive: false });
 }
 
