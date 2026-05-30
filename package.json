@@ -2,7 +2,10 @@
   "name": "living-archive",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "start": "npx serve ."
+    "start": "node server.js"
   }
 }

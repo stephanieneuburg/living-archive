@@ -33,6 +33,10 @@
 
     <div id="topbar-right">
       <span id="image-count"></span>
+      <div class="pinterest-row pinterest-row-top">
+        <input type="text" class="pinterest-input" placeholder="Pinterest board URL" aria-label="Pinterest board URL">
+        <button class="pinterest-load upload-btn" type="button">Load</button>
+      </div>
       <label class="upload-btn" for="folder-input">Upload Folder</label>
       <input type="file" id="folder-input" webkitdirectory multiple accept="image/*" aria-label="Select image folder">
     </div>
@@ -76,6 +80,14 @@
         <span>Drop a folder of images anywhere</span>
         <span class="or">or</span>
         <label class="upload-btn-large" for="folder-input">Select Folder</label>
+      </div>
+      <div class="empty-pinterest">
+        <span class="or">or paste a Pinterest board link</span>
+        <div class="pinterest-row pinterest-row-empty">
+          <input type="text" class="pinterest-input" placeholder="pinterest.com/user/board" aria-label="Pinterest board URL">
+          <button class="pinterest-load upload-btn-large" type="button">Load</button>
+        </div>
+        <div class="pinterest-error" role="alert"></div>
       </div>
     </div>
   </div>
@@ -212,6 +224,7 @@
 <script src="js/analyzer.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/inspector.js"></script>
+<script src="js/pinterest.js"></script>
 <script type="module" src="js/llm-moods.js"></script>
 <script src="js/main.js"></script>
 </body>

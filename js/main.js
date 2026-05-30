@@ -40,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
   startRotationLoop();
   setupInteraction3D();
   setupUpload();
+  setupPinterestInput();
   setupModeButtons();
   setupViewToggle();
   document.getElementById('insp-close').addEventListener('click', hideInspector);
@@ -216,6 +217,18 @@ function setupUpload() {
   });
 }
 
+// Wire every Pinterest input/button pair (empty-state + top bar) to the loader.
+function setupPinterestInput() {
+  document.querySelectorAll('.pinterest-row').forEach(row => {
+    const input  = row.querySelector('.pinterest-input');
+    const button = row.querySelector('.pinterest-load');
+    if (!input || !button) return;
+    const go = () => handlePinterestBoard(input.value);
+    button.addEventListener('click', go);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  });
+}
+
 // Resolve DataTransfer → flat array of image File objects (supports folder drop)
 async function resolveDropFiles(dt) {
   const files = [];
@@ -259,10 +272,14 @@ async function handleFiles(fileList) {
   if (!valid.length) return;
 
   // Show loading screen
-  document.getElementById('empty-state').style.display   = 'none';
-  document.getElementById('loading-indicator').style.display = 'flex';
+  showLoading('Analysing images');
 
   const loaded = await Promise.all(valid.map((f, i) => loadOneImage(f, i)));
+  finishIngest(loaded);
+}
+
+// Shared post-load pipeline for both folder uploads and Pinterest boards.
+function finishIngest(loaded) {
   images = loaded.filter(Boolean);
 
   document.getElementById('loading-indicator').style.display = 'none';
@@ -279,6 +296,15 @@ async function handleFiles(fileList) {
 
   // Kick off local mood analysis immediately — no API key needed
   startMoodAnalysis(images);
+}
+
+// Show the full-screen loading indicator with a given status line.
+function showLoading(text) {
+  document.getElementById('empty-state').style.display = 'none';
+  const li = document.getElementById('loading-indicator');
+  li.style.display = 'flex';
+  const t = li.querySelector('.loading-text');
+  if (t) t.textContent = text;
 }
 
 function loadOneImage(file, index) {
@@ -302,6 +328,63 @@ function loadOneImage(file, index) {
     img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
     img.src = url;
   });
+}
+
+// ─── PINTEREST BOARD LOADING ──────────────────────────────────────────────────
+
+// Load a remote pin through the CORS proxy so the analysis canvas stays untainted.
+function loadOneImageFromURL(url, index) {
+  return new Promise(resolve => {
+    const proxied = '/api/img?url=' + encodeURIComponent(url);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';        // must be set before src for a clean canvas
+    img.onload = () => {
+      resolve({
+        id:           String(index),
+        filename:     url.split('/').pop().split('?')[0] || `pin-${index}`,
+        objectURL:    proxied,            // proxied URL is CORS-safe for preview + CLIP
+        naturalWidth: img.naturalWidth,
+        naturalHeight:img.naturalHeight,
+        analysis:     analyzeImage(img),
+        z:            Math.random(),
+        rotation:     (Math.random() - 0.5) * 9
+      });
+    };
+    img.onerror = () => resolve(null);
+    img.src = proxied;
+  });
+}
+
+// Fetch a Pinterest board → load each pin through the proxy → run the pipeline.
+async function handlePinterestBoard(boardUrl) {
+  const url = (boardUrl || '').trim();
+  if (!url) return;
+  hidePinterestError();
+  showLoading('Fetching Pinterest board…');
+  try {
+    const urls = await fetchPinterestBoard(url);
+    if (!urls.length) throw new Error('No images found on that board.');
+    showLoading(`Loading ${urls.length} images…`);
+    const loaded = await Promise.all(urls.map((u, i) => loadOneImageFromURL(u, i)));
+    const ok = loaded.filter(Boolean);
+    if (!ok.length) throw new Error('Could not load any images from that board.');
+    finishIngest(ok);
+  } catch (err) {
+    document.getElementById('loading-indicator').style.display = 'none';
+    if (!images.length) document.getElementById('empty-state').style.display = 'flex';
+    showPinterestError(err.message || 'Could not load that board.');
+    console.warn('[pinterest]', err);
+  }
+}
+
+function showPinterestError(msg) {
+  document.querySelectorAll('.pinterest-error').forEach(el => {
+    el.textContent  = msg;
+    el.style.display = 'block';
+  });
+}
+function hidePinterestError() {
+  document.querySelectorAll('.pinterest-error').forEach(el => { el.style.display = 'none'; });
 }
 
 // ─── THUMBNAIL DOM ────────────────────────────────────────────────────────────
@@ -388,7 +471,7 @@ function applyLayout(mode, initial) {
 }
 
 
-// ─── MOOD ANALYSIS (ml5.js Darknet) ────────────────────────────────────────────────
+// ─── MOOD ANALYSIS (CLIP via llm-moods.js) ──────────────────────────────────────────
 
 function startMoodAnalysis(imgs) {
   const moodBtn  = document.querySelector('[data-mode="MOOD_CLUSTERS"]');
@@ -397,11 +480,11 @@ function startMoodAnalysis(imgs) {
   const progText = document.getElementById('ai-progress-text');
 
   if (typeof window.runMoodAnalysis !== 'function') {
-    console.warn('[mood] BLIP unavailable — open the project via a local HTTP server, not file://');
+    console.warn('[mood] CLIP unavailable — open the project via the local server, not file://');
     if (moodBtn) { moodBtn.classList.remove('mood-processing'); moodBtn.classList.add('mood-error'); }
     if (progress) {
       progress.classList.remove('hidden');
-      if (progText) progText.textContent = 'Mood AI needs a local server — run: python3 -m http.server 8080';
+      if (progText) progText.textContent = 'Mood AI needs the local server — run: npm start';
       setTimeout(() => progress.classList.add('hidden'), 5000);
     }
     return;

@@ -940,3 +940,62 @@ input[type="range"]::-moz-range-thumb {
 .api-key-desc {
   white-space: pre-line;
 }
+
+/* ─── PINTEREST INPUT ────────────────────────────────────────────────────────── */
+
+.pinterest-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pinterest-input {
+  font-family: var(--font);
+  font-size: 11px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-dark);
+  padding: 6px 10px;
+  outline: none;
+  transition: border-color 0.12s;
+}
+
+.pinterest-input::placeholder { color: var(--text-light); }
+.pinterest-input:focus { border-color: var(--text); }
+
+/* Empty-state variant: stacked, roomier */
+.empty-pinterest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.empty-pinterest .or {
+  font-size: 11px;
+  color: var(--text-light);
+  font-style: italic;
+}
+
+.pinterest-row-empty .pinterest-input {
+  width: 260px;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+/* Top-bar variant: compact */
+.pinterest-row-top .pinterest-input {
+  width: 150px;
+  font-size: 10px;
+  padding: 5px 9px;
+}
+
+.pinterest-error {
+  display: none;
+  font-size: 10.5px;
+  color: #c0392b;
+  letter-spacing: 0.02em;
+  max-width: 300px;
+  text-align: center;
+  line-height: 1.5;
+}
